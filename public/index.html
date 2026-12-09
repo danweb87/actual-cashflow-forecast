@@ -1,0 +1,3066 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2222%22%20fill%3D%22%2338bdf8%22%2F%3E%3Cpath%20d%3D%22M22%2068%20L42%2046%20L58%2056%20L78%2030%22%20stroke%3D%22%230f172a%22%20stroke-width%3D%229%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2222%22%20fill%3D%22%2338bdf8%22%2F%3E%3Cpath%20d%3D%22M22%2068%20L42%2046%20L58%2056%20L78%2030%22%20stroke%3D%22%230f172a%22%20stroke-width%3D%229%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>Actual Cashflow Forecast</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-alt: #162032;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --pos: #34d399;
+      --neg: #f87171;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 18px 20px calc(24px + env(safe-area-inset-bottom));
+      overflow-x: hidden;
+    }
+    .hidden { display: none !important; }
+    .container { max-width: 1440px; margin: 0 auto; }
+
+    /* Login Overlay */
+    .login-wrap {
+      min-height: 90vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .login-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+      width: 100%;
+      max-width: 380px;
+    }
+    .login-card h1 { margin: 0 0 6px; font-size: 1.3rem; }
+    .login-card p { margin: 0 0 18px; color: var(--muted); font-size: 0.9rem; }
+    .login-card input {
+      width: 100%;
+      margin-bottom: 12px;
+      padding: 10px 12px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 16px;
+    }
+    .error-banner {
+      background: rgba(248, 113, 113, 0.15);
+      border: 1px solid var(--neg);
+      color: var(--neg);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .title-area h1 { margin: 0; font-size: 1.35rem; }
+    .subtitle { color: var(--muted); font-size: 0.85rem; margin-top: 2px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    select, button, input[type="text"], input[type="number"], input[type="date"], input[type="month"] {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 0.88rem;
+    }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 600; }
+    button.small-btn { padding: 4px 9px; font-size: 0.8rem; }
+
+    .badge {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel);
+    }
+    .badge.live { border-color: var(--pos); color: var(--pos); }
+    .badge.offline { border-color: var(--warn); color: var(--warn); }
+    .sync-toast { font-size: 0.8rem; color: var(--pos); opacity: 0; transition: opacity 0.25s; }
+    .sync-toast.visible { opacity: 1; }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .kpi-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .kpi-label { font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+    .kpi-val { font-size: 1.45rem; font-weight: 700; }
+    .kpi-sub { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+    .pos { color: var(--pos); }
+    .neg { color: var(--neg); }
+    .neu { color: var(--accent); }
+
+    /* Main Grid */
+    .main-grid { display: grid; grid-template-columns: 1fr; gap: 20px; margin-bottom: 24px; }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .panel h2 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chart-wrap { position: relative; height: 340px; }
+
+    /* Simulation Controls */
+    .cc-box, .salary-box, .config-drawer {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    .cc-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .salary-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .budget-scroll {
+      max-height: 360px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .slider-group {
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.55);
+    }
+    .slider-group.disabled-cat { opacity: 0.5; }
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      margin-bottom: 4px;
+      gap: 6px;
+    }
+    .cat-title { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .cat-group-tag {
+      font-size: 0.72rem;
+      color: var(--muted);
+      background: var(--bg);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .slider-row { display: flex; align-items: center; gap: 8px; }
+    input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+    input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; }
+    .slider-row input[type="number"] { width: 92px; text-align: right; }
+
+    /* Category Picker */
+    .picker-list {
+      max-height: 210px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .picker-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      background: var(--bg);
+      padding: 5px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .custom-cat-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .custom-cat-row input { flex: 1; }
+
+    /* Custom Placeholders */
+    .custom-section { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+    .custom-form {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr 0.8fr 1fr 1fr auto;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .cp-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+      background: var(--panel-alt);
+      padding: 6px 10px;
+      border-radius: 7px;
+      margin-top: 5px;
+    }
+
+    /* Loans */
+    .loan-section { margin-bottom: 18px; }
+    .loan-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.85rem; }
+    .loan-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .loan-card {
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .loan-card h3 { margin: 0 0 8px; font-size: 0.95rem; display: flex; justify-content: space-between; }
+    .loan-inputs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .loan-inputs input { width: 100%; margin-top: 3px; }
+    .loan-stats { font-size: 0.8rem; color: var(--muted); line-height: 1.5; }
+
+    /* Bottom Tables */
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.35fr;
+      gap: 16px;
+    }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-height: 480px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { padding: 8px 6px; border-bottom: 1px solid rgba(51, 65, 85, 0.6); text-align: left; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; position: sticky; top: 0; background: var(--panel); }
+    td.num, th.num { text-align: right; white-space: nowrap; }
+    tr.clickable { cursor: pointer; }
+    tr.clickable:hover { background: rgba(56, 189, 248, 0.08); }
+    .tag-pill {
+      font-size: 0.7rem;
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      margin-left: 5px;
+    }
+
+    @media (max-width: 960px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .main-grid, .bottom-grid { grid-template-columns: 1fr; }
+      .custom-form { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 768px) {
+      body { padding: 12px 10px calc(24px + env(safe-area-inset-bottom)); }
+      header { flex-direction: column; align-items: stretch; }
+      .controls { flex-direction: column; align-items: stretch; }
+      .controls select, .controls button { width: 100%; min-height: 44px; font-size: 16px; }
+      .kpi-grid { grid-template-columns: 1fr; gap: 10px; }
+      .picker-list { grid-template-columns: 1fr; }
+      input[type="text"], input[type="number"], input[type="date"], input[type="month"], select, button {
+        min-height: 42px;
+        font-size: 16px;
+      }
+      input[type="range"] { height: 32px; }
+      input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; }
+      .chart-wrap { height: 260px; }
+    }
+
+    .analytics-divider { margin: 26px 0 18px; border-top: 1px solid var(--border); padding-top: 18px; }
+    .analytics-top-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; margin-bottom: 18px; }
+    .cf-bar-track { height: 12px; background: var(--bg); border-radius: 6px; overflow: hidden; display: flex; margin: 10px 0; }
+    .cf-bar-in { background: var(--pos); height: 100%; }
+    .cf-bar-out { background: var(--neg); height: 100%; }
+    .cf-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+    .cf-metric-box { background: var(--panel-alt); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+    .cf-acc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(51,65,85,0.5); }
+    .cf-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 0.78rem; background: var(--bg); border: 1px solid var(--border); padding: 4px 8px; border-radius: 6px; cursor: pointer; }
+    .aom-hero { display: flex; align-items: baseline; gap: 12px; margin: 8px 0; }
+    .aom-days { font-size: 2.3rem; font-weight: 800; color: var(--accent); }
+    .cal-4grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 10px; }
+    .cal-month-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.8rem; margin-bottom: 8px; padding: 0 2px; }
+    .cal-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 0.74rem; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+    .cal-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .cal-cell { position: relative; height: 42px; background: var(--panel-alt); border: 1px solid rgba(51,65,85,0.55); border-radius: 5px; overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 0.82rem; font-weight: 500; }
+    .cal-cell.empty { background: transparent; border-color: transparent; }
+    .cal-cell.has-in { border-color: rgba(52, 211, 153, 0.35); }
+    .cal-cell.has-out { border-color: rgba(248, 113, 113, 0.35); }
+    .cal-bars { position: absolute; inset: 0; display: flex; pointer-events: none; }
+    .cal-half { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+    .cal-half.in-bg { background: rgba(52, 211, 153, 0.08); }
+    .cal-half.out-bg { background: rgba(248, 113, 113, 0.08); }
+    .cal-fill-in { width: 100%; background: rgba(52, 211, 153, 0.72); }
+    .cal-fill-out { width: 100%; background: rgba(248, 113, 113, 0.75); }
+    .cal-num { position: relative; z-index: 2; text-shadow: 0 1px 3px rgba(15, 23, 42, 0.95); }
+    @media (max-width: 1100px) { .cal-4grid { grid-template-columns: repeat(2, 1fr); } .analytics-top-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 640px) { .cal-4grid { grid-template-columns: 1fr; } .cf-metrics { grid-template-columns: 1fr; } }
+  
+  
+    /* App-Navigation Tabs (actual-bench Stil) */
+    .nav-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    .nav-tab {
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 16px;
+      border-radius: 9px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .nav-tab:hover { color: var(--text); border-color: var(--muted); }
+    .nav-tab.active {
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .staged-badge {
+      background: var(--amber);
+      color: #0f172a;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+
+    /* 12-Monats-Budget-Matrix */
+    .matrix-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .matrix-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .staging-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      font-size: 0.86rem;
+    }
+    .matrix-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--card);
+      max-height: 74vh;
+    }
+    .matrix-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.81rem;
+    }
+    .matrix-table th, .matrix-table td {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid rgba(51, 65, 85, 0.45);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .matrix-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: #162033;
+      color: var(--muted);
+      font-weight: 700;
+      text-align: right;
+    }
+    .matrix-table thead th:first-child,
+    .matrix-table tbody td:first-child,
+    .matrix-table tfoot td:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 15;
+      background: var(--card);
+      text-align: left;
+      min-width: 215px;
+      max-width: 250px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      border-right: 2px solid var(--border);
+    }
+    .matrix-table thead th:first-child { z-index: 30; background: #162033; }
+    .matrix-table thead th.cur-month {
+      color: var(--accent);
+      border-bottom: 2px solid var(--accent);
+    }
+    .matrix-group-row td {
+      background: rgba(56, 189, 248, 0.09) !important;
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 0.8rem;
+    }
+    .matrix-cell {
+      text-align: right;
+      cursor: pointer;
+      transition: background 0.15s ease;
+      vertical-align: top;
+    }
+    .matrix-cell:hover { background: var(--card-alt); }
+    .matrix-cell.staged {
+      background: rgba(245, 158, 11, 0.18) !important;
+      box-shadow: inset 0 0 0 1px var(--amber);
+    }
+    .matrix-cell.has-sched {
+      border-top: 2px solid rgba(99, 102, 241, 0.65);
+    }
+    .cell-main { font-weight: 600; display: block; }
+    .cell-sub { font-size: 0.71rem; color: var(--muted); display: block; }
+    .matrix-sum-col {
+      background: rgba(15, 23, 42, 0.45);
+      font-weight: 700;
+      border-left: 2px solid var(--border);
+    }
+    .matrix-tfoot td {
+      position: sticky;
+      bottom: 0;
+      z-index: 18;
+      background: #162033 !important;
+      font-weight: 700;
+      border-top: 2px solid var(--border);
+    }
+    .cell-editor-input {
+      width: 84px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--accent);
+      border-radius: 5px;
+      padding: 2px 5px;
+      text-align: right;
+      font-size: 0.82rem;
+    }
+
+  
+    #viewForecast .budget-scroll {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 10px 22px;
+      max-height: 360px;
+    }
+    #viewForecast .chart-wrap { height: 360px; }
+    </style>
+</head>
+<body>
+
+<div id="loginOverlay" class="login-wrap hidden">
+  <form id="loginForm" class="login-card">
+    <h1>Actual Cashflow Forecast</h1>
+    <p id="lblLoginSub">Please sign in to access your financial forecast.</p>
+    <div id="loginError" class="error-banner hidden"></div>
+    <input type="text" id="loginUser" placeholder="Username" autocomplete="username" required />
+    <input type="password" id="loginPassword" placeholder="Password" autocomplete="current-password" required />
+    <button type="submit" class="primary" style="width:100%;">Sign In</button>
+  </form>
+</div>
+
+<div id="appContainer" class="container hidden">
+  <header>
+    <div class="title-area">
+      <h1 id="lblAppTitle">Actual Cashflow Forecast</h1>
+      <div class="subtitle" id="lblLastSync">Loading...</div>
+    </div>
+    <div class="controls">
+      <span id="syncIndicator" class="sync-toast" data-i18n="savedToast">Saved ✓</span>
+      <span id="connectionBadge" class="badge offline">Demo Mode</span>
+      <select id="langSelect" title="Language">
+        <option value="en">EN</option>
+        <option value="de">DE</option>
+      </select>
+      <select id="currencySelect" title="Currency">
+        <option value="EUR">EUR (€)</option>
+        <option value="USD">USD ($)</option>
+        <option value="CHF">CHF</option>
+        <option value="GBP">GBP (£)</option>
+      </select>
+      <select id="accountFilter"></select>
+      <select id="horizonSelect">
+        <option value="1" data-i18n="h1">End of current month</option>
+        <option value="2" data-i18n="h2">+ 2 Months</option>
+        <option value="3" data-i18n="h3">+ 3 Months</option>
+        <option value="6" data-i18n="h6">+ 6 Months</option>
+        <option value="custom" data-i18n="hCustom">Target date...</option>
+      </select>
+      <input type="date" id="wealthTargetDate" class="hidden" />
+      <button type="button" class="primary" id="refreshBtn" data-i18n="btnRefresh">Refresh</button>
+      <button type="button" id="logoutBtn" class="hidden" data-i18n="btnLogout">Logout</button>
+    </div>
+  </header>
+
+  <nav class="nav-tabs" aria-label="Hauptnavigation">
+    <button type="button" class="nav-tab active" data-tab="forecast">
+      📊 Cashflow & Prognose
+    </button>
+    <button type="button" class="nav-tab" data-tab="matrix">
+      📅 12-Monats-Budget-Matrix
+      <span id="navStagedBadge" class="staged-badge hidden">0</span>
+    </button>
+  </nav>
+
+  <div id="viewForecast">
+
+  <section class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label" data-i18n="kpiCurrent">Current Balance (Selected)</div>
+      <div class="kpi-val" id="kpiCurrentVal">–</div>
+      <div class="kpi-sub" id="kpiCurrentSub">–</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label" data-i18n="kpiScheduled">Scheduled Cashflow</div>
+      <div class="kpi-val" id="kpiScheduledVal">–</div>
+      <div class="kpi-sub" id="kpiScheduledSub">–</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label" data-i18n="kpiBudgets">Variable Budgets & Custom</div>
+      <div class="kpi-val" id="kpiBudgetsVal">–</div>
+      <div class="kpi-sub" id="kpiBudgetsSub">–</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label" data-i18n="kpiProjected">Projected Balance at Target</div>
+      <div class="kpi-val" id="kpiProjectedVal">–</div>
+      <div class="kpi-sub" id="kpiProjectedSub">–</div>
+    </div>
+  </section>
+
+  <section class="main-grid">
+    <div class="panel">
+      <h2>
+        <span data-i18n="chartTitle">Projected Balance Trajectory</span>
+        <span class="subtitle" id="minPointLabel">–</span>
+      </h2>
+      <div class="chart-wrap">
+        <canvas id="forecastChart"></canvas>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>
+        <span data-i18n="simTitle">Variable Budgets & Simulation</span>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="small-btn" id="toggleCatPickerBtn" data-i18n="btnPickCats">⚙ Categories</button>
+          <button type="button" class="small-btn" id="resetSlidersBtn" data-i18n="btnReset">Reset</button>
+        </div>
+      </h2>
+
+      <div id="catPickerDrawer" class="config-drawer hidden">
+        <div style="font-size:0.82rem; font-weight:600; margin-bottom:6px;" data-i18n="pickCatsHelp">
+          Select Actual categories to simulate as monthly variable expenses:
+        </div>
+        <input type="text" id="catSearchInput" data-i18n-ph="phCatSearch" placeholder="Filter categories..." style="width:100%;" />
+        <div id="catPickerList" class="picker-list"></div>
+        <div class="custom-cat-row">
+          <input type="text" id="newCustomCatName" data-i18n-ph="phCustomCat" placeholder="Add custom variable category (e.g. Buffer)" />
+          <button type="button" class="primary small-btn" id="addCustomCatBtn">+</button>
+        </div>
+      </div>
+
+      <div class="cc-box">
+    <div class="cc-row" style="gap:8px; flex-wrap:wrap; align-items:center;">
+      <label style="display:flex; align-items:center; gap:7px; cursor:pointer; margin-right:4px;">
+        <input type="checkbox" id="chkAutoCcSettle" checked />
+        <strong>Kreditkarte ausgleichen?</strong>
+      </label>
+      <span style="font-size:0.78rem; color:var(--muted);">Von:</span>
+      <select id="ccFromAccountSelect" title="Abrechnungskonto (von dem abgebucht wird)" style="max-width:185px;"></select>
+      <span style="font-size:0.78rem; color:var(--muted);">Karte:</span>
+      <select id="ccCardAccountSelect" title="Kreditkartenkonto (das ausgeglichen wird)" style="max-width:185px;"></select>
+      <span style="font-size:0.78rem; color:var(--muted);">Tag:</span>
+      <input type="number" id="ccSettleDay" min="1" max="31" value="31" title="Abrechnungstag im Monat (31 = Monatsletzter)" style="width:56px; padding:3px 6px;" />
+      <span class="neu" id="lblAutoCcAmount" style="margin-left:auto;">0,00 €</span>
+    </div>
+  </div>
+
+      <div class="salary-box">
+        <div class="slider-header">
+          <input type="text" id="bonusTitleInput" value="Expected Bonus" style="font-weight:600; padding:3px 8px; width:58%;" />
+          <span class="pos" id="lblExpectedIncome">+0.00</span>
+        </div>
+        <div class="slider-row">
+          <input type="range" id="rngExpectedIncome" min="0" max="15000" step="100" value="0" />
+          <input type="number" id="numExpectedIncome" min="0" max="100000" step="50" value="0" />
+        </div>
+        <div class="salary-meta">
+          <select id="bonusFreqSelect">
+            <option value="3" data-i18n="freqQuarterly">Quarterly</option>
+            <option value="1" data-i18n="freqMonthly">Monthly</option>
+            <option value="6" data-i18n="freqSemiAnnual">Semi-annual</option>
+            <option value="12" data-i18n="freqAnnual">Annual</option>
+            <option value="0" data-i18n="freqOnce">One-time</option>
+          </select>
+          <input type="month" id="bonusStartMonth" />
+          <span data-i18n="lblDay">Day:</span>
+          <input type="number" id="salaryPayDay" min="1" max="31" value="28" style="width:58px;" />
+          <select id="salaryAccountSelect"></select>
+        </div>
+      </div>
+
+      <div class="budget-scroll" id="dynamicSlidersContainer"></div>
+
+      <div class="custom-section">
+        <div style="font-size:0.84rem; font-weight:600; margin-bottom:6px;" data-i18n="customEventsTitle">+ Custom One-Time / Recurring Events</div>
+        <div class="custom-form">
+          <input type="text" id="cpName" data-i18n-ph="phLabel" placeholder="Label" />
+          <input type="number" id="cpAmount" step="10" placeholder="-/+" />
+          <select id="cpType">
+            <option value="once" data-i18n="optOnce">Once</option>
+            <option value="monthly" data-i18n="optMonthly">Monthly</option>
+          </select>
+          <input type="date" id="cpExactDate" />
+          <input type="number" id="cpDay" min="1" max="31" value="15" class="hidden" />
+          <select id="cpAccount"></select>
+          <button type="button" class="primary" id="addCustomPlaceholderBtn">+</button>
+        </div>
+        <div id="customPlaceholdersList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Configurable Loan Amortization Section -->
+  <section class="panel loan-section">
+    <h2>
+      <span data-i18n="loanSectionTitle">Loan Amortization & Payoff Forecast</span>
+      <div class="loan-controls">
+        <button type="button" class="small-btn" id="toggleLoanPickerBtn" data-i18n="btnPickLoans">⚙ Select Loan Accounts</button>
+        <label for="loanTargetDate" style="color:var(--muted);" data-i18n="lblLoanTarget">Target date:</label>
+        <input type="date" id="loanTargetDate" />
+        <span class="subtitle" id="loanSummaryLabel">–</span>
+      </div>
+    </h2>
+
+    <div id="loanPickerDrawer" class="config-drawer hidden">
+      <div style="font-size:0.82rem; font-weight:600; margin-bottom:6px;" data-i18n="pickLoansHelp">
+        Choose which Actual accounts should be modeled as amortizing loans:
+      </div>
+      <div id="loanPickerList" class="picker-list"></div>
+    </div>
+
+    <div class="loan-grid" id="loansGrid"></div>
+  </section>
+
+  <section class="bottom-grid">
+    <div class="panel">
+      <h2 data-i18n="accountsTableTitle">Account Balances at Target Date</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="thAccount">Account</th>
+              <th class="num" data-i18n="thCurrent">Current</th>
+              <th class="num" data-i18n="thProjected">Projected</th>
+            </tr>
+          </thead>
+          <tbody id="accountsTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2 data-i18n="schedulesTableTitle">Scheduled Transactions & Simulations</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="thDate">Date</th>
+              <th data-i18n="thDescription">Description</th>
+              <th data-i18n="thAccount">Account</th>
+              <th class="num" data-i18n="thAmount">Amount</th>
+            </tr>
+          </thead>
+          <tbody id="schedulesTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <div id="historySection" class="analytics-divider">
+    <div class="analytics-top-grid">
+      <!-- Widget 1: Cashflow dieser Monat mit eigener Kontenauswahl -->
+      <div class="panel">
+        <h2>
+          <span data-i18n="cfMonthTitle">Cashflow This Month</span>
+          <label style="font-size:0.78rem; color:var(--muted); font-weight:400; display:flex; align-items:center; gap:5px; cursor:pointer;">
+            <input type="checkbox" id="chkCfTransfers" />
+            <span data-i18n="cfIncludeTransfers">Include transfers</span>
+          </label>
+        </h2>
+        <div class="cf-metrics">
+          <div class="cf-metric-box">
+            <div class="kpi-label" data-i18n="cfIncome">Income</div>
+            <div class="kpi-val pos" style="font-size:1.2rem;" id="cfMonthInVal">–</div>
+          </div>
+          <div class="cf-metric-box">
+            <div class="kpi-label" data-i18n="cfExpenses">Expenses</div>
+            <div class="kpi-val neg" style="font-size:1.2rem;" id="cfMonthOutVal">–</div>
+          </div>
+          <div class="cf-metric-box">
+            <div class="kpi-label" data-i18n="cfNet">Net Cashflow</div>
+            <div class="kpi-val" style="font-size:1.2rem;" id="cfMonthNetVal">–</div>
+          </div>
+        </div>
+        <div class="cf-bar-track">
+          <div id="cfBarIn" class="cf-bar-in" style="width:50%;"></div>
+          <div id="cfBarOut" class="cf-bar-out" style="width:50%;"></div>
+        </div>
+        <div style="font-size:0.78rem; color:var(--muted);" data-i18n="cfAccountsHelp">Included accounts for this widget:</div>
+        <div id="cfAccountChips" class="cf-acc-chips"></div>
+      </div>
+
+      <!-- Widget 2: Alter des Geldes (Age of Money) -->
+      <div class="panel">
+        <h2>
+          <span data-i18n="aomTitle">Age of Money</span>
+          <span class="subtitle" id="aomTrendBadge">–</span>
+        </h2>
+        <div class="aom-hero">
+          <span class="aom-days" id="aomDaysVal">–</span>
+          <span class="subtitle" data-i18n="aomDaysUnit">days average (FIFO)</span>
+        </div>
+        <p style="font-size:0.83rem; color:var(--muted); margin:6px 0 12px;" data-i18n="aomDesc">
+          Measures how long your recently spent money rested in the selected accounts before being spent. Higher means a stronger buffer.
+        </p>
+        <div class="cf-metrics" style="grid-template-columns: 1fr 1fr;">
+          <div class="cf-metric-box">
+            <div class="kpi-label" data-i18n="aomUnspent">Unspent Income Buffer</div>
+            <div class="kpi-val neu" style="font-size:1.1rem;" id="aomBufferVal">–</div>
+          </div>
+          <div class="cf-metric-box">
+            <div class="kpi-label" data-i18n="aomOldest">Oldest Unspent Bucket</div>
+            <div class="kpi-val" style="font-size:1.1rem;" id="aomOldestVal">–</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Widget 3: Konto-Historie als Graph -->
+    <div class="panel" style="margin-bottom:18px;">
+      <h2>
+        <span data-i18n="histChartTitle">Account Balance History</span>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <select id="histAccountSelect"></select>
+          <select id="histRangeSelect">
+            <option value="3" data-i18n="hr3">Last 3 Months</option>
+            <option value="6" selected data-i18n="hr6">Last 6 Months</option>
+            <option value="12" data-i18n="hr12">Last 12 Months</option>
+            <option value="24" data-i18n="hr24">Last 24 Months</option>
+            <option value="all" data-i18n="hrAll">All History</option>
+            <option value="custom" data-i18n="hrCustom">Custom Range...</option>
+          </select>
+          <input type="date" id="histFromDate" class="hidden" />
+          <input type="date" id="histToDate" class="hidden" />
+        </div>
+      </h2>
+      <div class="chart-wrap">
+        <canvas id="historyChart"></canvas>
+      </div>
+    </div>
+
+    <!-- Widget 4: 4-Monats Transaction Calendar -->
+    <div class="panel">
+      <h2>
+        <span data-i18n="calTitle">Transaction Calendar</span>
+        <span class="subtitle" id="calRangeLabel">–</span>
+      </h2>
+      <div id="transactionCalendarGrid" class="cal-4grid"></div>
+    </div>
+
+<!-- Widget 5: Letzte Buchungen mit frei wählbarem Zeitraum -->
+<div class="panel" id="recentTxPanel" style="margin-top:18px;">
+  <h2 style="flex-wrap:wrap; gap:10px;">
+    <span>Letzte Buchungen</span>
+    <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-weight:400;">
+      <input type="text" id="recentTxSearch" placeholder="Suche (Empfänger / Kategorie)..." style="min-width:200px;" />
+      <select id="recentTxAccountSelect">
+        <option value="GROUP_BUDGET">Alle Budgetkonten</option>
+        <option value="GROUP_ALL">Alle Konten</option>
+      </select>
+      <select id="recentTxRangeSelect">
+        <option value="14">Letzte 14 Tage</option>
+        <option value="30" selected>Letzte 30 Tage</option>
+        <option value="month">Aktueller Monat</option>
+        <option value="90">Letzte 90 Tage</option>
+        <option value="custom">Freier Zeitraum...</option>
+      </select>
+      <input type="date" id="recentTxFrom" class="hidden" />
+      <input type="date" id="recentTxTo" class="hidden" />
+    </div>
+  </h2>
+  <div class="subtitle" id="recentTxSummary" style="margin-bottom:10px;">Lade Buchungen...</div>
+  <div class="table-wrap" style="max-height:420px; overflow-y:auto;">
+    <table>
+      <thead>
+        <tr>
+          <th>Datum</th>
+          <th>Empfänger / Beschreibung</th>
+          <th>Kategorie</th>
+          <th>Konto</th>
+          <th class="num">Betrag</th>
+        </tr>
+      </thead>
+      <tbody id="recentTxTableBody"></tbody>
+    </table>
+  </div>
+</div>
+</div><!-- /#historySection -->
+
+  </div><!-- /#viewForecast -->
+
+  <div id="viewBudgetMatrix" class="hidden">
+    <div class="panel" style="margin-bottom:18px;">
+      <div class="matrix-toolbar">
+        <div>
+          <h2 style="margin-bottom:2px;">12-Monats-Budget-Matrix</h2>
+          <div class="subtitle" id="matrixSubtitle">Jahresübersicht: Budgetiert (Soll), Ist-Ausgaben & ausgerollte Terminpläne</div>
+        </div>
+        <div class="matrix-controls">
+          <select id="matrixStartSelect" title="Startmonat wählen">
+            <option value="rolling">Ab aktuellem Monat (12M)</option>
+            <option value="2026-01">Kalenderjahr 2026</option>
+            <option value="2027-01">Kalenderjahr 2027</option>
+          </select>
+          <select id="matrixViewMode" title="Zellenanzeige">
+            <option value="combined">Soll / Ist+Terminpläne</option>
+            <option value="budgeted">Nur Budgetiert (Soll)</option>
+            <option value="actual">Nur Ist & Terminpläne</option>
+            <option value="diff">Differenz (Soll − Verbrauch)</option>
+          </select>
+          <label style="display:flex; align-items:center; gap:6px; font-size:0.83rem; color:var(--muted); cursor:pointer;">
+            <input type="checkbox" id="chkHighlightSched" checked />
+            <span>Terminpläne markieren</span>
+          </label>
+          <button type="button" class="primary" id="reloadMatrixBtn">Matrix laden</button>
+      <button type="button" class="ghost" id="btnFillFromPrev" title="Übernimmt Vormonatsbudgets in alle leeren Zukunftsmonate (0 €)">📋 Vormonat → leere Monate</button>
+      <button type="button" class="ghost" id="btnApplySchedules" title="Setzt geplante Terminpläne ab aktuellem Monat als Budget">📅 Terminpläne übernehmen</button>
+      <button type="button" class="ghost" id="btnSmoothAnnual" title="Verteilt unterjährige Terminpläne gleichmäßig auf 12 Monate (Rücklagen-Glättung)">⚖️ 12M-Schnitt glätten</button>
+        </div>
+      </div>
+
+      <div id="matrixStagingBar" class="staging-bar hidden">
+        <div>
+          <strong>Staged-Änderungen:</strong> <span id="stagedCountLabel">0 Zellen</span> vorgemerkt (noch nicht in Actual gespeichert)
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="ghost" id="discardStagedBtn">Änderungen verwerfen</button>
+          <button type="button" class="primary" id="commitStagedBtn">In Actual speichern ✓</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" style="margin-bottom:16px;">
+        <div class="kpi">
+          <div class="kpi-label">12M Einnahmen (Budget / Prognose)</div>
+          <div class="kpi-value pos" id="mxKpiIncome">0,00 €</div>
+          <div class="kpi-sub" id="mxKpiIncomeSub">–</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">12M Ausgaben Budgetiert (Soll)</div>
+          <div class="kpi-value" id="mxKpiBudgeted">0,00 €</div>
+          <div class="kpi-sub" id="mxKpiBudgetedSub">–</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">12M Ausgaben (Ist + Terminpläne)</div>
+          <div class="kpi-value neg" id="mxKpiActual">0,00 €</div>
+          <div class="kpi-sub" id="mxKpiActualSub">–</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">12M Jahres-Saldo & Sparquote</div>
+          <div class="kpi-value" id="mxKpiSavings">0,00 €</div>
+          <div class="kpi-sub" id="mxKpiSavingsSub">–</div>
+        </div>
+      </div>
+
+      <div class="matrix-wrap">
+        <table class="matrix-table">
+          <thead id="matrixThead"></thead>
+          <tbody id="matrixTbody">
+            <tr><td style="padding:20px; color:var(--muted);">Klicke auf „Matrix laden“ oder wechsle auf diesen Tab, um die 12-Monats-Daten zu laden...</td></tr>
+          </tbody>
+          <tfoot id="matrixTfoot" class="matrix-tfoot"></tfoot>
+        </table>
+      </div>
+    </div>
+  </div><!-- /#viewBudgetMatrix -->
+
+</div>
+
+<script>
+  const I18N = {
+    en: {
+      h1: "End of current month", h2: "+ 2 Months", h3: "+ 3 Months", h6: "+ 6 Months", hCustom: "Target date...",
+      btnRefresh: "Refresh", btnLogout: "Logout",
+      kpiCurrent: "Current Balance (Selected)", kpiScheduled: "Scheduled Cashflow",
+      kpiBudgets: "Variable Budgets & Custom", kpiProjected: "Projected Balance at Target",
+      chartTitle: "Projected Balance Trajectory", simTitle: "Variable Budgets & Simulation",
+      btnPickCats: "⚙ Categories", btnReset: "Reset",
+      pickCatsHelp: "Select Actual categories to simulate as monthly variable expenses:",
+      ccAutoLabel: "Auto-settle credit card at month-end",
+      freqQuarterly: "Quarterly", freqMonthly: "Monthly", freqSemiAnnual: "Semi-annual", freqAnnual: "Annual", freqOnce: "One-time",
+      lblDay: "Day:", customEventsTitle: "+ Custom One-Time / Recurring Events",
+      optOnce: "Once", optMonthly: "Monthly",
+      loanSectionTitle: "Loan Amortization & Payoff Forecast", btnPickLoans: "⚙ Loan Accounts",
+      lblLoanTarget: "Target date:",
+      pickLoansHelp: "Choose which Actual accounts should be modeled as amortizing loans:",
+      accountsTableTitle: "Account Balances at Target Date",
+      schedulesTableTitle: "Scheduled Transactions & Simulations",
+      thAccount: "Account", thCurrent: "Current", thProjected: "Projected", thDate: "Date", thDescription: "Description", thAmount: "Amount",
+      grpBudget: "All On-Budget Accounts", grpAll: "All Accounts (incl. Off-Budget)",
+      liveBadge: "Live Data (Actual)", demoBadge: "Demo Mode", savedToast: "Saved on server ✓",
+      tagSim: "Simulation", tagTransfer: "Transfer",
+      noLoans: "No loan accounts selected. Click '⚙ Loan Accounts' to add one.",
+   phCatSearch: "Filter categories...",
+   phCustomCat: "Add custom variable category (e.g. Buffer)",
+   defaultBonusTitle: "Expected Bonus",
+   phLabel: "Label",
+   accountsCount: "{n} account(s)",
+   eventsUntil: "{n} events until {d}",
+   perMonth: "/ month",
+   targetPrefix: "Target:",
+   lowPrefix: "Low:",
+   linkSchedule: "Link schedule (auto-fills payment, day & account)",
+   noScheduleOpt: "– Manual payment / no schedule –",
+   rateLabel: "rateLabel",
+   monthlyPayLabel: "monthlyPayLabel",
+   payDayLabel: "payDayLabel",
+   month1Label: "Month 1:",
+   principalLabel: "Principal",
+   interestLabel: "Interest",
+   atDateLabel: "At",
+   paidInterestLabel: "Paid Interest:",
+      payoffDateLabel: "Est. Payoff Date:",
+      payoffNeverLabel: "Rate too low (< interest)",
+      allPaidOffLabel: "All paid off:",
+   settlePrefix: "Settle",
+   settlementFrom: "Settlement from",
+   dayLabel: "Day",
+   syncPrefix: "Sync:",
+   horizonPrefix: "Horizon:",
+      cfMonthTitle: "Cashflow This Month",
+      cfIncludeTransfers: "Include transfers",
+      cfIncome: "Income",
+      cfExpenses: "Expenses",
+      cfNet: "Net Cashflow",
+      cfAccountsHelp: "Included accounts for this widget:",
+      aomTitle: "Age of Money",
+      aomDaysUnit: "days average (FIFO)",
+      aomDesc: "Measures how long your recently spent money rested in your budget accounts before being spent. Higher means a stronger buffer.",
+      aomUnspent: "Unspent Income Buffer",
+      aomOldest: "Oldest Unspent Bucket",
+      histChartTitle: "Account Balance History",
+      hr3: "Last 3 Months", hr6: "Last 6 Months", hr12: "Last 12 Months", hr24: "Last 24 Months", hrAll: "All History", hrCustom: "Custom Range...",
+      calTitle: "Transaction Calendar"
+    },
+    de: {
+      h1: "Monatsende (aktuell)", h2: "+ 2 Monate", h3: "+ 3 Monate", h6: "+ 6 Monate", hCustom: "Stichtag wählen...",
+      btnRefresh: "Aktualisieren", btnLogout: "Abmelden",
+      kpiCurrent: "Aktueller Stand (Auswahl)", kpiScheduled: "Geplanter Cashflow",
+      kpiBudgets: "Variable Budgets & Platzhalter", kpiProjected: "Prognose am Stichtag",
+      chartTitle: "Prognostizierter Kontostandsverlauf", simTitle: "Variable Budgets & Simulation",
+      btnPickCats: "⚙ Kategorien", btnReset: "Reset",
+      pickCatsHelp: "Wähle deine Actual-Kategorien für die monatliche Verbrauchs-Simulation:",
+      ccAutoLabel: "Kreditkarte am Monatsende ausgleichen",
+      freqQuarterly: "Vierteljährlich", freqMonthly: "Monatlich", freqSemiAnnual: "Halbjährlich", freqAnnual: "Jährlich", freqOnce: "Einmalig",
+      lblDay: "Tag:", customEventsTitle: "+ Eigene Platzhalter (Einmalig / Monatlich)",
+      optOnce: "Einmalig", optMonthly: "Monatlich",
+      loanSectionTitle: "Darlehen: Zins-, Tilgungs- & Restschuld-Prognose", btnPickLoans: "⚙ Darlehen wählen",
+      lblLoanTarget: "Stichtag:",
+      pickLoansHelp: "Wähle die Actual-Konten aus, die als Tilgungsdarlehen berechnet werden sollen:",
+      accountsTableTitle: "Kontenübersicht am Stichtag",
+      schedulesTableTitle: "Geplante Buchungen & Simulationen",
+      thAccount: "Konto", thCurrent: "Aktuell", thProjected: "Prognose", thDate: "Datum", thDescription: "Bezeichnung", thAmount: "Betrag",
+      grpBudget: "Alle Budgetkonten", grpAll: "Alle Konten (inkl. Off-Budget)",
+      liveBadge: "Live-Daten (Actual)", demoBadge: "Demo-Modus", savedToast: "Auf Server gespeichert ✓",
+      tagSim: "Simulation", tagTransfer: "Umbuchung",
+      noLoans: "Keine Darlehen ausgewählt. Klicke oben auf '⚙ Darlehen wählen'.",
+   phCatSearch: "Kategorien filtern...",
+   phCustomCat: "Eigene variable Kategorie (z. B. Puffer)",
+   defaultBonusTitle: "Erwarteter Bonus / Sonderzahlung",
+   phLabel: "Bezeichnung",
+   accountsCount: "{n} Konto/Konten",
+   eventsUntil: "{n} Buchungen bis {d}",
+   perMonth: "/ Monat",
+   targetPrefix: "Stichtag:",
+   lowPrefix: "Tiefpunkt:",
+   linkSchedule: "linkSchedule (übernimmt Rate, Tag & Konto)",
+   noScheduleOpt: "noScheduleOpt",
+   rateLabel: "Zinssatz (% p.a.)",
+   monthlyPayLabel: "Monatliche Rate",
+   payDayLabel: "Zahltag",
+   month1Label: "Monat 1:",
+   principalLabel: "Tilgung",
+   interestLabel: "Zinsen",
+   atDateLabel: "Am",
+   paidInterestLabel: "Gezahlte Zinsen:",
+      payoffDateLabel: "Voraussichtlich abbezahlt:",
+      payoffNeverLabel: "Rate zu niedrig (< Zinsen)",
+      allPaidOffLabel: "Komplett abbezahlt:",
+   settlePrefix: "Ausgleich",
+   settlementFrom: "Ausgleich von",
+   dayLabel: "Tag",
+   syncPrefix: "Stand:",
+   horizonPrefix: "Horizont:",
+      cfMonthTitle: "Cashflow dieser Monat",
+      cfIncludeTransfers: "Umbuchungen einbeziehen",
+      cfIncome: "Einnahmen",
+      cfExpenses: "Ausgaben",
+      cfNet: "Netto-Cashflow",
+      cfAccountsHelp: "Ausgewählte Konten für dieses Widget:",
+      aomTitle: "Alter des Geldes",
+      aomDaysUnit: "Tage im Schnitt (FIFO)",
+      aomDesc: "Zeigt, wie viele Tage dein zuletzt ausgegebenes Geld zuvor auf den ausgewählten Konten lag. Je höher der Wert, desto größer dein finanzieller Puffer.",
+      aomUnspent: "Ungenutztes Einkommenspolster",
+      aomOldest: "Ältestes ungenutztes Einkommen",
+      histChartTitle: "Kontostands-Historie",
+      hr3: "Letzte 3 Monate", hr6: "Letzte 6 Monate", hr12: "Letzte 12 Monate", hr24: "Letzte 24 Monate", hrAll: "Gesamte Historie", hrCustom: "Eigener Zeitraum...",
+      calTitle: "Transaction Calendar"
+    }
+  };
+
+  const DEMO_DATA = {
+    updatedAt: new Date().toISOString(),
+    today: "2026-12-08",
+    loadedUntil: "2027-02-28",
+    defaults: { lang: "en", currency: "EUR" },
+    accounts: [
+      { id: "demo-1", name: "Checking Account", offbudget: false, balance: 3250.00 },
+      { id: "demo-2", name: "Credit Card", offbudget: false, balance: -540.00 },
+      { id: "demo-3", name: "High-Yield Savings", offbudget: true, balance: 14500.00 },
+      { id: "demo-4", name: "Index ETF Portfolio", offbudget: true, balance: 28400.00 },
+      { id: "demo-5", name: "Mortgage Loan", offbudget: true, balance: -185000.00 }
+    ],
+    upcomingSchedules: [
+      { id: "ds1", name: "Electricity & Utilities", accountId: "demo-1", accountName: "Checking Account", date: "2026-12-15", amount: -145.00, isTransfer: false },
+      { id: "ds2", name: "Internet & Mobile", accountId: "demo-1", accountName: "Checking Account", date: "2026-12-18", amount: -55.00, isTransfer: false },
+      { id: "ds3", name: "Monthly Salary", accountId: "demo-1", accountName: "Checking Account", date: "2026-12-28", amount: 3800.00, isTransfer: false },
+      { id: "ds4", name: "Mortgage Payment", accountId: "demo-1", accountName: "Checking Account", date: "2026-12-30", amount: -1150.00, isTransfer: true, transferPeerAccountId: "demo-5" },
+      { id: "ds5", name: "ETF Savings Plan", accountId: "demo-1", accountName: "Checking Account", date: "2027-01-02", amount: -400.00, isTransfer: true, transferPeerAccountId: "demo-4" },
+      { id: "ds5_in", name: "ETF Savings Plan (Checking)", accountId: "demo-4", accountName: "Index ETF Portfolio", date: "2027-01-02", amount: 400.00, isTransfer: true, transferPeerAccountId: "demo-1" },
+      { id: "ds6", name: "Monthly Salary", accountId: "demo-1", accountName: "Checking Account", date: "2027-01-28", amount: 3800.00, isTransfer: false }
+    ],
+    budgetCategories: [
+      { id: "dc-1", name: "Groceries", groupName: "Everyday", remaining: 420.00 },
+      { id: "dc-2", name: "Dining & Restaurants", groupName: "Everyday", remaining: 160.00 },
+      { id: "dc-3", name: "Fuel & Transit", groupName: "Mobility", remaining: 140.00 },
+      { id: "dc-4", name: "Gifts & Leisure", groupName: "Lifestyle", remaining: 120.00 }
+    ]
+  };
+
+  let state = {
+    lang: "en",
+    currency: "EUR",
+    data: null,
+    isLiveBackend: false,
+    selectedFilter: "GROUP_BUDGET",
+    horizonMode: "1",
+    wealthTargetDate: "",
+    loanTargetDate: "",
+    autoCcSettle: true,
+    ccFromAccountId: "",
+    ccCardAccountId: "",
+    ccSettleDay: 31,
+    bonus: { title: "Expected Bonus", amount: 0, freqMonths: 3, startMonth: "", payDay: 28, accountId: "" },
+    selectedCategoryIds: [],      // Empty = auto-select categories with remaining > 0 on first run
+    customCategories: [],         // [{ id, name }]
+    categoryOverrides: {},        // { [id]: { enabled, value } }
+    customPlaceholders: [],
+    selectedLoanAccountIds: [],   // Explicit list of account IDs treated as loans
+    loanConfigs: {},
+    chart: null,
+    historyData: null,
+    historyChart: null,
+    histAccountFilter: "GROUP_BUDGET",
+    histRange: "6",
+    histFrom: "",
+    histTo: "",
+    cfWidgetAccountIds: [],
+    cfIncludeTransfers: false
+  };
+
+  let saveTimer = null;
+
+  const t = (key) => I18N[state.lang]?.[key] || I18N.en[key] || key;
+  const fmtMoney = (val) => {
+    const locale = state.lang === "de" ? "de-DE" : "en-US";
+    return new Intl.NumberFormat(locale, { style: "currency", currency: state.currency }).format(val);
+  };
+  const fmtDate = (iso) => {
+    const [y, m, d] = iso.split("-");
+    const curY = state.data?.today?.slice(0, 4) || "2026";
+    if (state.lang === "de") return y !== curY ? `${d}.${m}.${y.slice(2)}` : `${d}.${m}.`;
+    return y !== curY ? `${m}/${d}/${y.slice(2)}` : `${m}/${d}`;
+  };
+  const fmtDateFull = (iso) => {
+    const [y, m, d] = iso.split("-");
+    return state.lang === "de" ? `${d}.${m}.${y}` : `${y}-${m}-${d}`;
+  };
+
+  function toLocalISO(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function getMonthEndISO(year, monthIndex0) {
+    return toLocalISO(new Date(year, monthIndex0 + 1, 0));
+  }
+
+  function clampDateInMonth(year, monthIndex0, day) {
+    const maxDay = new Date(year, monthIndex0 + 1, 0).getDate();
+    return toLocalISO(new Date(year, monthIndex0, Math.min(Math.max(1, Number(day) || 1), maxDay)));
+  }
+
+  function getHorizonEndISO() {
+    const today = state.data.today;
+    const [y, m] = today.split("-").map(Number);
+    if (state.horizonMode === "custom" && state.wealthTargetDate && state.wealthTargetDate >= today) {
+      return state.wealthTargetDate;
+    }
+    const months = Math.max(1, Number(state.horizonMode) || 1);
+    return getMonthEndISO(y, (m - 1) + (months - 1));
+  }
+
+  function countMonthsSpanned(startISO, endISO) {
+    const [sy, sm] = startISO.split("-").map(Number);
+    const [ey, em] = endISO.split("-").map(Number);
+    return Math.max(1, (ey - sy) * 12 + (em - sm) + 1);
+  }
+
+  function applyTranslations() {
+    document.querySelectorAll("[data-i18n]").forEach(el => {
+   el.textContent = t(el.dataset.i18n);
+ });
+ document.querySelectorAll("[data-i18n-ph]").forEach(el => {
+   el.placeholder = t(el.dataset.i18nPh);
+ });
+ const bonusInp = document.getElementById("bonusTitleInput");
+ if (bonusInp && (bonusInp.value === "Expected Bonus" || bonusInp.value === "Erwarteter Bonus / Sonderzahlung")) {
+   bonusInp.value = t("defaultBonusTitle");
+   state.bonus.title = bonusInp.value;
+ }
+    document.getElementById("langSelect").value = state.lang;
+    document.getElementById("currencySelect").value = state.currency;
+    const badge = document.getElementById("connectionBadge");
+    badge.textContent = state.isLiveBackend ? t("liveBadge") : t("demoBadge");
+  }
+
+  function applySettingsObject(p) {
+    if (!p || typeof p !== "object") return;
+    if (p.lang) state.lang = p.lang;
+    if (p.currency) state.currency = p.currency;
+    if (typeof p.autoCcSettle === "boolean") state.autoCcSettle = p.autoCcSettle;
+    if (p.horizonMode) state.horizonMode = String(p.horizonMode);
+    if (p.wealthTargetDate) state.wealthTargetDate = p.wealthTargetDate;
+    if (p.loanTargetDate) state.loanTargetDate = p.loanTargetDate;
+    if (p.bonus) state.bonus = { ...state.bonus, ...p.bonus };
+    if (Array.isArray(p.selectedCategoryIds)) state.selectedCategoryIds = p.selectedCategoryIds;
+    if (Array.isArray(p.customCategories)) state.customCategories = p.customCategories;
+    if (p.categoryOverrides) state.categoryOverrides = p.categoryOverrides;
+    if (Array.isArray(p.customPlaceholders)) state.customPlaceholders = p.customPlaceholders;
+    if (Array.isArray(p.selectedLoanAccountIds)) state.selectedLoanAccountIds = p.selectedLoanAccountIds;
+    if (p.loanConfigs) state.loanConfigs = p.loanConfigs;
+    if (Array.isArray(p.cfWidgetAccountIds)) state.cfWidgetAccountIds = p.cfWidgetAccountIds;
+    if (typeof p.cfIncludeTransfers === "boolean") state.cfIncludeTransfers = p.cfIncludeTransfers;
+    if (p.histAccountFilter) state.histAccountFilter = p.histAccountFilter;
+    if (p.histRange) state.histRange = p.histRange;
+    document.getElementById("chkCfTransfers").checked = state.cfIncludeTransfers;
+    document.getElementById("histRangeSelect").value = state.histRange;
+
+    document.getElementById("chkAutoCcSettle").checked = state.autoCcSettle;
+    const ccDayInp = document.getElementById("ccSettleDay");
+    if (ccDayInp) ccDayInp.value = state.ccSettleDay || 31;
+    document.getElementById("horizonSelect").value = state.horizonMode;
+    document.getElementById("wealthTargetDate").classList.toggle("hidden", state.horizonMode !== "custom");
+  }
+
+  function saveSettings() {
+    const payload = {
+      lang: state.lang,
+      currency: state.currency,
+      autoCcSettle: state.autoCcSettle,
+      ccFromAccountId: state.ccFromAccountId,
+      ccCardAccountId: state.ccCardAccountId,
+      ccSettleDay: state.ccSettleDay,
+      horizonMode: state.horizonMode,
+      wealthTargetDate: state.wealthTargetDate,
+      loanTargetDate: state.loanTargetDate,
+      bonus: state.bonus,
+      selectedCategoryIds: state.selectedCategoryIds,
+      customCategories: state.customCategories,
+      categoryOverrides: state.categoryOverrides,
+      customPlaceholders: state.customPlaceholders,
+      selectedLoanAccountIds: state.selectedLoanAccountIds,
+      loanConfigs: state.loanConfigs,
+      cfWidgetAccountIds: state.cfWidgetAccountIds,
+      cfIncludeTransfers: state.cfIncludeTransfers,
+      histAccountFilter: state.histAccountFilter,
+      histRange: state.histRange
+    };
+
+    try { localStorage.setItem("actual_forecast_oss_v1", JSON.stringify(payload)); } catch {}
+    if (!state.isLiveBackend) return;
+
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) {
+          const el = document.getElementById("syncIndicator");
+          el.textContent = t("savedToast");
+          el.classList.add("visible");
+          clearTimeout(el._t);
+          el._t = setTimeout(() => el.classList.remove("visible"), 2200);
+        }
+      } catch {}
+    }, 350);
+  }
+
+  function ensureDefaults() {
+    const accounts = state.data.accounts;
+    const today = state.data.today;
+    const [y, m] = today.split("-").map(Number);
+
+    const primaryChecking = accounts.find(a => !a.offbudget && a.balance >= 0) || accounts[0];
+    if (!state.bonus.accountId && primaryChecking) state.bonus.accountId = primaryChecking.id;
+    if (!state.bonus.startMonth) state.bonus.startMonth = today.slice(0, 7);
+
+    if (!state.wealthTargetDate || state.wealthTargetDate < today) {
+      state.wealthTargetDate = getMonthEndISO(y, m + 2);
+    }
+    if (!state.loanTargetDate || state.loanTargetDate < today) {
+      state.loanTargetDate = `${y + 1}-12-31`;
+    }
+
+    // Initialize category selection if never configured
+    if (!state.selectedCategoryIds.length && !state.customCategories.length) {
+      const positiveCats = (state.data.budgetCategories || []).filter(c => c.remaining > 0).slice(0, 8);
+      state.selectedCategoryIds = positiveCats.map(c => c.id);
+    }
+
+    // Auto-detect negative off-budget accounts as loan candidates if none configured yet
+    if (!state.selectedLoanAccountIds.length) {
+      state.selectedLoanAccountIds = accounts
+        .filter(a => a.offbudget && a.balance < -1000)
+        .map(a => a.id);
+    }
+
+    // Populate Account Filter
+    const filterSel = document.getElementById("accountFilter");
+    filterSel.innerHTML = `
+      <option value="GROUP_BUDGET">${t("grpBudget")}</option>
+      <option value="GROUP_ALL">${t("grpAll")}</option>
+      ${accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join("")}
+    `;
+    filterSel.value = state.selectedFilter;
+
+    // Populate Account Selects
+    const optsHtml = accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join("");
+    document.getElementById("salaryAccountSelect").innerHTML = optsHtml;
+    document.getElementById("cpAccount").innerHTML = optsHtml;
+    document.getElementById("salaryAccountSelect").value = state.bonus.accountId;
+    if (primaryChecking) document.getElementById("cpAccount").value = primaryChecking.id;
+
+    document.getElementById("wealthTargetDate").value = state.wealthTargetDate;
+    document.getElementById("loanTargetDate").value = state.loanTargetDate;
+    document.getElementById("bonusTitleInput").value = state.bonus.title;
+    document.getElementById("rngExpectedIncome").value = state.bonus.amount;
+    document.getElementById("numExpectedIncome").value = state.bonus.amount;
+    document.getElementById("bonusFreqSelect").value = String(state.bonus.freqMonths);
+    document.getElementById("bonusStartMonth").value = state.bonus.startMonth;
+    document.getElementById("salaryPayDay").value = state.bonus.payDay;
+    if (!document.getElementById("cpExactDate").value) document.getElementById("cpExactDate").value = today;
+  }
+
+  function getActiveVariableCategories() {
+    const actualCats = state.data?.budgetCategories || [];
+    const selectedActual = actualCats.filter(c => state.selectedCategoryIds.includes(c.id));
+    const custom = state.customCategories.map(c => ({
+      id: c.id,
+      name: c.name,
+      groupName: "Custom",
+      remaining: 0
+    }));
+    return [...selectedActual, ...custom];
+  }
+
+  function renderCategoryPicker() {
+    const query = (document.getElementById("catSearchInput").value || "").toLowerCase();
+    const actualCats = (state.data?.budgetCategories || []).filter(c =>
+      c.name.toLowerCase().includes(query) || c.groupName.toLowerCase().includes(query)
+    );
+
+    const listEl = document.getElementById("catPickerList");
+    listEl.innerHTML = actualCats.map(c => {
+      const checked = state.selectedCategoryIds.includes(c.id) ? "checked" : "";
+      return `
+        <label class="picker-item">
+          <input type="checkbox" data-pick-cat="${c.id}" ${checked} />
+          <span>${c.name} <small style="color:var(--muted);">(${fmtMoney(c.remaining)})</small></span>
+        </label>
+      `;
+    }).join("");
+
+    listEl.querySelectorAll("[data-pick-cat]").forEach(chk => {
+      chk.addEventListener("change", () => {
+        const id = chk.dataset.pickCat;
+        if (chk.checked && !state.selectedCategoryIds.includes(id)) {
+          state.selectedCategoryIds.push(id);
+        } else if (!chk.checked) {
+          state.selectedCategoryIds = state.selectedCategoryIds.filter(x => x !== id);
+        }
+        saveSettings();
+        buildSlidersUI();
+        recalculateAndRender();
+    if (state.historyData) renderHistorySection();
+      });
+    });
+  }
+
+  function buildSlidersUI() {
+    const container = document.getElementById("dynamicSlidersContainer");
+    const cats = getActiveVariableCategories();
+
+    container.innerHTML = cats.map(cat => {
+      const ov = state.categoryOverrides[cat.id];
+      const enabled = ov ? ov.enabled : true;
+      const val = ov ? ov.value : cat.remaining;
+      const maxSlider = Math.max(500, Math.ceil((Math.max(val, cat.remaining) * 2) / 50) * 50);
+
+      return `
+        <div class="slider-group ${enabled ? "" : "disabled-cat"}" id="grp_${cat.id}">
+          <div class="slider-header">
+            <label class="cat-title">
+              <input type="checkbox" data-cat-toggle="${cat.id}" ${enabled ? "checked" : ""} />
+              <span>${cat.name}</span>
+              <span class="cat-group-tag">${cat.groupName}</span>
+            </label>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span class="neg" id="lbl_${cat.id}">-${fmtMoney(enabled ? val : 0)}</span>
+              ${cat.groupName === "Custom" ? `<button type="button" class="small-btn" data-del-custom-cat="${cat.id}">✕</button>` : ""}
+            </div>
+          </div>
+          <div class="slider-row">
+            <input type="range" data-cat-rng="${cat.id}" min="0" max="${maxSlider}" step="5" value="${val}" ${enabled ? "" : "disabled"} />
+            <input type="number" data-cat-num="${cat.id}" min="0" max="50000" step="5" value="${val}" ${enabled ? "" : "disabled"} />
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    cats.forEach(cat => {
+      const chk = container.querySelector(`[data-cat-toggle="${cat.id}"]`);
+      const rng = container.querySelector(`[data-cat-rng="${cat.id}"]`);
+      const num = container.querySelector(`[data-cat-num="${cat.id}"]`);
+      const grp = document.getElementById(`grp_${cat.id}`);
+      const lbl = document.getElementById(`lbl_${cat.id}`);
+
+      const sync = (enabled, rawVal) => {
+        const val = Math.max(0, Number(rawVal) || 0);
+        rng.value = val;
+        num.value = val;
+        rng.disabled = !enabled;
+        num.disabled = !enabled;
+        grp.classList.toggle("disabled-cat", !enabled);
+        lbl.textContent = `-${fmtMoney(enabled ? val : 0)}`;
+        state.categoryOverrides[cat.id] = { enabled, value: val };
+        saveSettings();
+        recalculateAndRender();
+      };
+
+      chk.addEventListener("change", () => sync(chk.checked, num.value));
+      rng.addEventListener("input", () => sync(chk.checked, rng.value));
+      num.addEventListener("input", () => sync(chk.checked, num.value));
+    });
+
+    container.querySelectorAll("[data-del-custom-cat]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.delCustomCat;
+        state.customCategories = state.customCategories.filter(c => c.id !== id);
+        delete state.categoryOverrides[id];
+        saveSettings();
+        buildSlidersUI();
+        recalculateAndRender();
+      });
+    });
+  }
+
+  function renderLoanPicker() {
+    const listEl = document.getElementById("loanPickerList");
+    listEl.innerHTML = state.data.accounts.map(acc => {
+      const checked = state.selectedLoanAccountIds.includes(acc.id) ? "checked" : "";
+      return `
+        <label class="picker-item">
+          <input type="checkbox" data-pick-loan="${acc.id}" ${checked} />
+          <span>${acc.name} (${fmtMoney(acc.balance)})</span>
+        </label>
+      `;
+    }).join("");
+
+    listEl.querySelectorAll("[data-pick-loan]").forEach(chk => {
+      chk.addEventListener("change", () => {
+        const id = chk.dataset.pickLoan;
+        if (chk.checked && !state.selectedLoanAccountIds.includes(id)) {
+          state.selectedLoanAccountIds.push(id);
+        } else if (!chk.checked) {
+          state.selectedLoanAccountIds = state.selectedLoanAccountIds.filter(x => x !== id);
+        }
+        saveSettings();
+        recalculateAndRender();
+      });
+    });
+  }
+
+  function simulateLoansUntilDate(targetDateStr) {
+    const { accounts, today } = state.data;
+    const loanAccounts = accounts.filter(a => state.selectedLoanAccountIds.includes(a.id));
+    const [startY, startM] = today.split("-").map(Number);
+    const maxMonths = 600;
+
+    return loanAccounts.map(acc => {
+      const cfg = state.loanConfigs[acc.id] || { rate: 1.5, payment: 500, payDay: 30 };
+      state.loanConfigs[acc.id] = cfg;
+
+      let debt = Math.abs(acc.balance);
+      let endBalanceAtTarget = -debt;
+      let totalInterest = 0;
+      let totalPrincipal = 0;
+      let payoffDate = null;
+
+      const firstMonthInterest = Number(((debt * (cfg.rate / 100)) / 12).toFixed(2));
+      const firstMonthPrincipal = Math.max(0, Number((cfg.payment - firstMonthInterest).toFixed(2)));
+      const neverPaidOff = debt > 0 && cfg.payment <= firstMonthInterest;
+
+      for (let mOffset = 0; mOffset < maxMonths; mOffset++) {
+        const mIdx = (startM - 1) + mOffset;
+        const payDate = clampDateInMonth(startY, mIdx, cfg.payDay);
+        if (payDate < today || debt <= 0) continue;
+
+        const mInterest = Number(((debt * (cfg.rate / 100)) / 12).toFixed(2));
+        const actualPayment = Math.min(debt + mInterest, cfg.payment);
+        const mPrincipal = Math.max(0, Number((actualPayment - mInterest).toFixed(2)));
+        if (mPrincipal <= 0) break;
+
+        debt = Math.max(0, Number((debt - mPrincipal).toFixed(2)));
+        if (payDate <= targetDateStr) {
+          totalInterest += mInterest;
+          totalPrincipal += mPrincipal;
+          endBalanceAtTarget = -debt;
+        }
+        if (debt === 0 && !payoffDate) {
+          payoffDate = payDate;
+          if (payDate > targetDateStr) break;
+        }
+      }
+
+      return {
+        account: acc,
+        rate: cfg.rate,
+        payment: cfg.payment,
+        payDay: cfg.payDay,
+        firstMonthInterest,
+        firstMonthPrincipal,
+        endBalance: endBalanceAtTarget,
+        totalInterest: Number(totalInterest.toFixed(2)),
+        totalPrincipal: Number(totalPrincipal.toFixed(2)),
+        payoffDate,
+        neverPaidOff
+      };
+    });
+  }
+
+  function buildAllEvents() {
+    const { accounts, upcomingSchedules, today } = state.data;
+    const horizonEndStr = getHorizonEndISO();
+    const monthsSpanned = countMonthsSpanned(today, horizonEndStr);
+    const accountMap = Object.fromEntries(accounts.map(a => [a.id, a.name]));
+    const ccAcc = accounts.find(a => a.id === state.ccCardAccountId)
+      || accounts.find(a => !a.offbudget && (/kredit|credit|visa|master/i.test(a.name) || a.balance < 0));
+    const primaryChecking = accounts.find(a => a.id === state.ccFromAccountId)
+      || accounts.find(a => !a.offbudget && a.id !== ccAcc?.id && a.balance >= 0)
+      || accounts.find(a => !a.offbudget && a.id !== ccAcc?.id)
+      || accounts[0];
+
+    const loanIdSet = new Set(state.selectedLoanAccountIds);
+    const events = upcomingSchedules
+      .filter(s =>
+        s.date >= today &&
+        s.date <= horizonEndStr &&
+        !loanIdSet.has(s.accountId) &&
+        !loanIdSet.has(s.transferPeerAccountId) && !Object.values(state.loanConfigs).some(c => c.scheduleName && c.scheduleName === s.name) && !Object.values(state.loanConfigs).some(c => c.scheduleName && c.scheduleName === s.name) && !Object.values(state.loanConfigs).some(c => c.scheduleName && c.scheduleName === s.name)
+      )
+      .map(s => ({ ...s }));
+
+    const [startY, startM] = today.split("-").map(Number);
+    const [bSY, bSM] = (state.bonus.startMonth || today.slice(0, 7)).split("-").map(Number);
+
+    for (let mOffset = 0; mOffset < monthsSpanned; mOffset++) {
+      const mIdx = (startM - 1) + mOffset;
+      const bonusDate = clampDateInMonth(startY, mIdx, state.bonus.payDay);
+      const [cY, cM] = bonusDate.slice(0, 7).split("-").map(Number);
+      const monthDiff = (cY - bSY) * 12 + (cM - bSM);
+      const freq = Number(state.bonus.freqMonths);
+      const matchesFreq = freq === 0 ? monthDiff === 0 : (monthDiff >= 0 && monthDiff % freq === 0);
+
+      if (state.bonus.amount > 0 && matchesFreq && bonusDate >= today && bonusDate <= horizonEndStr && state.bonus.accountId) {
+        events.push({
+          id: `bonus_${mOffset}`,
+          name: state.bonus.title || "Bonus",
+          accountId: state.bonus.accountId,
+          accountName: accountMap[state.bonus.accountId] || "Account",
+          date: bonusDate,
+          amount: Number(state.bonus.amount),
+          isSynthetic: true
+        });
+      }
+
+      state.customPlaceholders.forEach(cp => {
+        if (cp.type === "once") return;
+        const cpDate = clampDateInMonth(startY, mIdx, cp.day);
+        if (cp.amount !== 0 && cpDate >= today && cpDate <= horizonEndStr && cp.accountId) {
+          events.push({
+            id: `cp_${cp.id}_${mOffset}`,
+            name: cp.name || "Placeholder",
+            accountId: cp.accountId,
+            accountName: accountMap[cp.accountId] || "Account",
+            date: cpDate,
+            amount: Number(cp.amount),
+            isSynthetic: true
+          });
+        }
+      });
+    }
+
+    state.customPlaceholders.forEach(cp => {
+      if (cp.type !== "once" || !cp.exactDate) return;
+      if (cp.amount !== 0 && cp.exactDate >= today && cp.exactDate <= horizonEndStr && cp.accountId) {
+        events.push({
+          id: `cp_once_${cp.id}`,
+          name: cp.name || "Placeholder",
+          accountId: cp.accountId,
+          accountName: accountMap[cp.accountId] || "Account",
+          date: cp.exactDate,
+          amount: Number(cp.amount),
+          isSynthetic: true
+        });
+      }
+    });
+
+    // Loan amortization events
+    const loanAccounts = accounts.filter(a => state.selectedLoanAccountIds.includes(a.id));
+    const runningDebt = Object.fromEntries(loanAccounts.map(a => [a.id, Math.abs(a.balance)]));
+
+    for (let mOffset = 0; mOffset < monthsSpanned; mOffset++) {
+      const mIdx = (startM - 1) + mOffset;
+      loanAccounts.forEach(acc => {
+        const cfg = state.loanConfigs[acc.id] || { rate: 1.5, payment: 500, payDay: 30 };
+        state.loanConfigs[acc.id] = cfg;
+        const payDate = clampDateInMonth(startY, mIdx, cfg.payDay);
+        const debt = runningDebt[acc.id] || 0;
+        if (payDate < today || payDate > horizonEndStr || debt <= 0) return;
+
+        const mInterest = Number(((debt * (cfg.rate / 100)) / 12).toFixed(2));
+        const mPrincipal = Math.max(0, Number((cfg.payment - mInterest).toFixed(2)));
+
+        const payAcc = accounts.find(a => a.id === cfg.sourceAccountId) || primaryChecking;
+        if (payAcc) {
+          events.push({
+            id: `loan_out_${acc.id}_${mOffset}`,
+            name: `${acc.name} (${cfg.rate}% p.a.)`,
+            accountId: payAcc.id,
+            accountName: payAcc.name,
+            date: payDate,
+            amount: -Number(cfg.payment),
+            isSynthetic: true
+          });
+        }
+
+        events.push({
+          id: `loan_principal_${acc.id}_${mOffset}`,
+          name: `${acc.name} ${t("principalLabel")} (${t("interestLabel")}: ${fmtMoney(mInterest)})`,
+          accountId: acc.id,
+          accountName: acc.name,
+          date: payDate,
+          amount: mPrincipal,
+          isSynthetic: true
+        });
+
+        runningDebt[acc.id] = Math.max(0, debt - mPrincipal);
+      });
+    }
+
+    // Credit card auto-settlement on configured day & selected accounts
+    let firstMonthCcSettle = 0;
+    if (state.autoCcSettle && ccAcc && primaryChecking && ccAccountValid()) {
+      let runningCcBal = ccAcc.balance;
+      let prevCutoffDate = "";
+      for (let mOffset = 0; mOffset < monthsSpanned; mOffset++) {
+        const mIdx = (startM - 1) + mOffset;
+        const settleDate = clampDateInMonth(startY, mIdx, state.ccSettleDay || 31);
+
+        const ccDeltaUpToSettle = events
+          .filter(e =>
+            e.accountId === ccAcc.id &&
+            e.date >= today &&
+            e.date <= settleDate &&
+            (!prevCutoffDate || e.date > prevCutoffDate)
+          )
+          .reduce((s, e) => s + e.amount, 0);
+
+        runningCcBal += ccDeltaUpToSettle;
+        if (settleDate >= today && settleDate <= horizonEndStr && runningCcBal < -0.01) {
+          const settleAmt = Math.abs(runningCcBal);
+          if (mOffset === 0) firstMonthCcSettle = settleAmt;
+          events.push({
+            id: `cc_settle_out_${mOffset}`,
+            name: `Ausgleich ${ccAcc.name} → ${primaryChecking.name}`,
+            payee: ccAcc.name,
+            accountId: primaryChecking.id,
+            accountName: primaryChecking.name,
+            date: settleDate,
+            amount: -settleAmt,
+            isTransfer: true,
+            isSimulated: true
+          });
+          events.push({
+            id: `cc_settle_in_${mOffset}`,
+            name: `Ausgleich von ${primaryChecking.name}`,
+            payee: primaryChecking.name,
+            accountId: ccAcc.id,
+            accountName: ccAcc.name,
+            date: settleDate,
+            amount: settleAmt,
+            isTransfer: true,
+            isSimulated: true
+          });
+          runningCcBal = 0;
+        }
+        prevCutoffDate = settleDate;
+      }
+    }
+        function ccAccountValid() { return ccAcc.id !== primaryChecking.id; }
+    const safeCcAmt = Number(firstMonthCcSettle) || 0;
+    const ccLbl = document.getElementById("lblAutoCcAmount");
+    if (ccLbl) ccLbl.textContent = fmtMoney(safeCcAmt);
+
+    return {
+      events: events.sort((a, b) => a.date.localeCompare(b.date)),
+      totalCcSettled: safeCcAmt,
+      monthsSpanned
+    };
+  }
+
+  
+  function populateCcDropdowns() {
+    const fromSel = document.getElementById("ccFromAccountSelect");
+    const cardSel = document.getElementById("ccCardAccountSelect");
+    if (!fromSel || !cardSel || !state.data || !Array.isArray(state.data.accounts)) return;
+    const accs = state.data.accounts;
+    const budgetAccs = accs.filter(a => !a.offbudget);
+    const list = budgetAccs.length ? budgetAccs : accs;
+
+    fromSel.innerHTML = list.map(a => `<option value="${a.id}">${a.name}</option>`).join("");
+    cardSel.innerHTML = list.map(a => `<option value="${a.id}">${a.name}</option>`).join("");
+
+    if (!state.ccFromAccountId || !list.some(a => a.id === state.ccFromAccountId)) {
+      const defFrom = list.find(a => /giro|checking/i.test(a.name) && a.balance >= 0) || list.find(a => a.balance >= 0) || list[0];
+      if (defFrom) state.ccFromAccountId = defFrom.id;
+    }
+    if (!state.ccCardAccountId || !list.some(a => a.id === state.ccCardAccountId)) {
+      const defCard = list.find(a => /kredit|credit|visa|master/i.test(a.name)) || list.find(a => a.balance < 0) || list[0];
+      if (defCard) state.ccCardAccountId = defCard.id;
+    }
+    fromSel.value = state.ccFromAccountId;
+    cardSel.value = state.ccCardAccountId;
+  }
+  
+  function recalculateAndRender() {
+    populateCcDropdowns();
+    const { accounts, today } = state.data;
+    const horizonEndStr = getHorizonEndISO();
+    const { events, totalCcSettled, monthsSpanned } = buildAllEvents();
+
+    document.getElementById("lblAutoCcAmount").textContent = fmtMoney(totalCcSettled);
+    document.getElementById("lblExpectedIncome").textContent = `+${fmtMoney(state.bonus.amount)}`;
+
+    const matchesFilter = (acc) => {
+      if (state.selectedFilter === "GROUP_BUDGET") return !acc.offbudget;
+      if (state.selectedFilter === "GROUP_ALL") return true;
+      return acc.id === state.selectedFilter;
+    };
+
+    const selectedAccounts = accounts.filter(matchesFilter);
+    const selectedIds = new Set(selectedAccounts.map(a => a.id));
+    const currentBalance = selectedAccounts.reduce((sum, a) => sum + a.balance, 0);
+
+    const activeEvents = events.filter(e => selectedIds.has(e.accountId));
+    const scheduledDelta = activeEvents.reduce((sum, e) => sum + e.amount, 0);
+
+    // Monthly variable budget sum
+    const cats = getActiveVariableCategories();
+    const monthlyVarSum = cats.reduce((sum, c) => {
+      const ov = state.categoryOverrides[c.id];
+      const enabled = ov ? ov.enabled : true;
+      const val = ov ? ov.value : c.remaining;
+      return sum + (enabled ? Number(val) : 0);
+    }, 0);
+
+    const applyVarToSelection = state.selectedFilter === "GROUP_BUDGET" ||
+      state.selectedFilter === "GROUP_ALL" ||
+      selectedAccounts.some(a => !a.offbudget && a.balance >= 0);
+
+    const totalVarDeduction = applyVarToSelection ? monthlyVarSum * monthsSpanned : 0;
+    const projectedBalance = currentBalance + scheduledDelta - totalVarDeduction;
+
+    document.getElementById("kpiCurrentVal").textContent = fmtMoney(currentBalance);
+    document.getElementById("kpiCurrentSub").textContent = `${t("accountsCount").replace("{n}", selectedAccounts.length)}`;
+
+    const schedEl = document.getElementById("kpiScheduledVal");
+    schedEl.textContent = `${scheduledDelta >= 0 ? "+" : ""}${fmtMoney(scheduledDelta)}`;
+    schedEl.className = `kpi-val ${scheduledDelta >= 0 ? "pos" : "neg"}`;
+    document.getElementById("kpiScheduledSub").textContent = `${t("eventsUntil").replace("{n}", activeEvents.length).replace("{d}", fmtDateFull(horizonEndStr))}`;
+
+    document.getElementById("kpiBudgetsVal").textContent = `-${fmtMoney(totalVarDeduction)}`;
+    document.getElementById("kpiBudgetsSub").textContent = `${fmtMoney(monthlyVarSum)} ${t("perMonth")} × ${monthsSpanned}`;
+
+    const projEl = document.getElementById("kpiProjectedVal");
+    projEl.textContent = fmtMoney(projectedBalance);
+    projEl.className = `kpi-val ${projectedBalance >= 0 ? "pos" : "neg"}`;
+    document.getElementById("kpiProjectedSub").textContent = `${t("targetPrefix")} ${fmtDateFull(horizonEndStr)}`;
+
+    // Daily trajectory
+    const labels = [];
+    const series = [];
+    let running = currentBalance;
+    let minVal = running;
+    let minDay = today;
+
+    const startDt = new Date(today + "T12:00:00");
+    const endDt = new Date(horizonEndStr + "T12:00:00");
+    const totalDays = Math.max(1, Math.round((endDt - startDt) / 86400000) + 1);
+    const dailyVarBurn = totalVarDeduction / totalDays;
+    const dayIsoList = [];
+    const _dayEventsMap = {};
+
+    for (let d = new Date(startDt); d <= endDt; d.setDate(d.getDate() + 1)) {
+      const iso = toLocalISO(d);
+      const dayEvents = activeEvents.filter(e => e.date === iso);
+      const dayDelta = dayEvents.reduce((s, e) => s + e.amount, 0);
+      running += dayDelta - dailyVarBurn;
+      if (running < minVal) {
+        minVal = running;
+        minDay = iso;
+      }
+      labels.push(fmtDate(iso));
+      series.push(Number(running.toFixed(2)));
+      dayIsoList.push(iso);
+
+      const evLines = [];
+      if (dailyVarBurn > 0.005) {
+        evLines.push(" • Variable Budgets (Tagesanteil): -" + fmtMoney(dailyVarBurn));
+      }
+      dayEvents.forEach(e => {
+        const sign = e.amount >= 0 ? "+" : "";
+        const label = e.name || e.payee || "Buchung";
+        evLines.push(" • " + label + ": " + sign + fmtMoney(e.amount));
+      });
+      _dayEventsMap[iso] = evLines;
+    }
+
+    document.getElementById("minPointLabel").textContent = t("lowPrefix") + " " + fmtMoney(minVal) + " (" + fmtDateFull(minDay) + ")";
+
+    renderChart(labels, series, dayIsoList, _dayEventsMap);
+    renderLoansPanel();
+    renderAccountsTable(accounts, events, totalVarDeduction);
+
+    const tableEvents = state.selectedFilter.startsWith("GROUP_")
+      ? [...activeEvents, ...events.filter(e => String(e.id || "").startsWith("loan_principal_"))]
+          .sort((a, b) => a.date.localeCompare(b.date))
+      : activeEvents;
+    renderSchedulesTable(tableEvents);
+    renderCustomPlaceholdersList();
+  }
+
+  function renderChart(labels, series, dayIsoList = [], _dayEventsMap = {}) {
+    const ctx = document.getElementById("forecastChart").getContext("2d");
+    if (state.chart) state.chart.destroy();
+
+    state.chart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels,
+        datasets: [{
+          label: "Prognostizierter Saldo",
+          data: series,
+          borderColor: "#38bdf8",
+          backgroundColor: "rgba(56, 189, 248, 0.14)",
+          borderWidth: 2.5,
+          fill: true,
+          tension: 0.22,
+          pointRadius: series.length > 60 ? 1.5 : 3,
+          pointHoverRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            mode: "index",
+            intersect: false,
+            backgroundColor: "rgba(15, 23, 42, 0.96)",
+            borderColor: "#38bdf8",
+            borderWidth: 1,
+            padding: 12,
+            titleFont: { size: 13, weight: "bold" },
+            bodyFont: { size: 12 },
+            callbacks: {
+              title: function(items) {
+                const idx = items[0] ? items[0].dataIndex : 0;
+                const iso = dayIsoList[idx] || "";
+                if (!iso) return items[0] ? items[0].label : "";
+                const parts = iso.split("-");
+                return "Datum: " + parts[2] + "." + parts[1] + "." + parts[0];
+              },
+              label: function(ctx) {
+                return " Prognose-Saldo: " + fmtMoney(ctx.parsed.y);
+              },
+              afterBody: function(items) {
+                const idx = items[0] ? items[0].dataIndex : 0;
+                const iso = dayIsoList[idx] || "";
+                const lines = _dayEventsMap[iso] || [];
+                if (!lines.length) return ["", "Keine geplanten Einzelbuchungen"];
+                return ["", "Buchungen an diesem Tag:"].concat(lines);
+              }
+            }
+          }
+        },
+        scales: {
+          x: { ticks: { color: "#94a3b8", maxTicksLimit: 18 }, grid: { color: "rgba(51, 65, 85, 0.4)" } },
+          y: { ticks: { color: "#94a3b8", callback: function(v) { return fmtMoney(v); } }, grid: { color: "rgba(51, 65, 85, 0.4)" } }
+        }
+      }
+    });
+  }
+
+  function renderLoansPanel() {
+    const grid = document.getElementById("loansGrid");
+    const targetDate = state.loanTargetDate || getHorizonEndISO();
+    const sims = simulateLoansUntilDate(targetDate);
+    if (!sims.length) {
+      grid.innerHTML = "<div class=\"subtitle\">" + t("noLoans") + "</div>";
+      document.getElementById("loanSummaryLabel").textContent = "–";
+      return;
+    }
+    const totalEndDebt = sims.reduce((s, x) => s + x.endBalance, 0);
+    const totalPaidInterest = sims.reduce((s, x) => s + x.totalInterest, 0);
+    const latestPayoff = sims.every(x => x.payoffDate) ? sims.map(x => x.payoffDate).sort().pop() : null;
+    const payoffBadge = latestPayoff ? " | " + t("allPaidOffLabel") + " " + fmtDateFull(latestPayoff) : "";
+    document.getElementById("loanSummaryLabel").textContent = fmtMoney(totalEndDebt) + " | " + t("interestLabel") + ": " + fmtMoney(totalPaidInterest) + payoffBadge;
+    const negSchedules = [...new Map((state.data.upcomingSchedules || []).filter(s => s.amount < 0).map(s => [s.name, s])).values()];
+    grid.innerHTML = sims.map(sim => {
+      const cfg = state.loanConfigs[sim.account.id] || {};
+      const curSched = cfg.scheduleName || "";
+      const opts = negSchedules.map(s => "<option value=\"" + s.name.replace(/"/g, "&quot;") + "\"" + (curSched === s.name ? " selected" : "") + ">" + s.name + " (" + fmtMoney(Math.abs(s.amount)) + " · " + s.accountName + ")</option>").join("");
+      return "<div class=\"loan-card\">" +
+        "<h3><span>" + sim.account.name + "</span><span class=\"neg\">" + fmtMoney(sim.account.balance) + "</span></h3>" +
+        "<div style=\"margin-bottom:8px; font-size:0.78rem; color:var(--muted);\"><label style=\"display:block;\">Terminplan verknüpfen" +
+        "<select data-loan-sched=\"" + sim.account.id + "\" style=\"width:100%; margin-top:3px;\"><option value=\"\">– Manuelle Rate / kein Terminplan –</option>" + opts + "</select></label></div>" +
+        "<div class=\"loan-inputs\">" +
+        "<label>Rate (% p.a.)<input type=\"number\" step=\"0.01\" min=\"0\" max=\"25\" data-loan-rate=\"" + sim.account.id + "\" value=\"" + sim.rate + "\" /></label>" +
+        "<label>Monthly Payment<input type=\"number\" step=\"10\" min=\"0\" max=\"50000\" data-loan-pay=\"" + sim.account.id + "\" value=\"" + sim.payment + "\" /></label>" +
+        "<label>Pay Day<input type=\"number\" min=\"1\" max=\"31\" data-loan-day=\"" + sim.account.id + "\" value=\"" + sim.payDay + "\" /></label>" +
+        "</div><div class=\"loan-stats\">" + t("month1Label") + " " + t("principalLabel") + " <strong class=\"pos\">" + fmtMoney(sim.firstMonthPrincipal) + "</strong> / " + t("interestLabel") + " <strong>" + fmtMoney(sim.firstMonthInterest) + "</strong><br/>" +
+        t("atDateLabel") + " " + fmtDateFull(targetDate) + ": <strong class=\"neg\">" + fmtMoney(sim.endBalance) + "</strong> (" + t("paidInterestLabel") + " " + fmtMoney(sim.totalInterest) + ")<br/>" + t("payoffDateLabel") + " <strong class=\"pos\">" + (sim.payoffDate ? fmtDateFull(sim.payoffDate) : (sim.neverPaidOff ? t("payoffNeverLabel") : "> 50y")) + "</strong></div></div>";
+    }).join("");
+    grid.querySelectorAll("[data-loan-sched]").forEach(sel => {
+      sel.addEventListener("change", () => {
+        const accId = sel.dataset.loanSched;
+        const schedName = sel.value;
+        state.loanConfigs[accId].scheduleName = schedName;
+        if (schedName) {
+          const match = (state.data.upcomingSchedules || []).find(s => s.name === schedName && s.amount < 0);
+          if (match) {
+            state.loanConfigs[accId].payment = Math.abs(match.amount);
+            state.loanConfigs[accId].payDay = Number(match.date.split("-")[2]) || 30;
+            state.loanConfigs[accId].sourceAccountId = match.accountId;
+          }
+        }
+        saveSettings();
+        recalculateAndRender();
+      });
+    });
+    grid.querySelectorAll("[data-loan-rate]").forEach(inp => {
+      inp.addEventListener("input", () => { state.loanConfigs[inp.dataset.loanRate].rate = Number(inp.value) || 0; saveSettings(); recalculateAndRender(); });
+    });
+    grid.querySelectorAll("[data-loan-pay]").forEach(inp => {
+      inp.addEventListener("input", () => { state.loanConfigs[inp.dataset.loanPay].payment = Number(inp.value) || 0; saveSettings(); recalculateAndRender(); });
+    });
+    grid.querySelectorAll("[data-loan-day]").forEach(inp => {
+      inp.addEventListener("input", () => { state.loanConfigs[inp.dataset.loanDay].payDay = Number(inp.value) || 30; saveSettings(); recalculateAndRender(); });
+    });
+  }
+
+  function renderAccountsTable(accounts, events, totalVarDeduction) {
+    const tbody = document.getElementById("accountsTableBody");
+    const primaryChecking = accounts.find(a => !a.offbudget && a.balance >= 0) || accounts[0];
+
+    tbody.innerHTML = accounts.map(acc => {
+      const delta = events.filter(e => e.accountId === acc.id).reduce((s, e) => s + e.amount, 0);
+      const varBurn = primaryChecking && acc.id === primaryChecking.id ? totalVarDeduction : 0;
+      const proj = acc.balance + delta - varBurn;
+      return `
+        <tr class="clickable" data-acc-id="${acc.id}">
+          <td>${acc.name} ${acc.offbudget ? '<span class="tag-pill">Off</span>' : ''}</td>
+          <td class="num ${acc.balance >= 0 ? "pos" : "neg"}">${fmtMoney(acc.balance)}</td>
+          <td class="num ${proj >= 0 ? "pos" : "neg"}"><strong>${fmtMoney(proj)}</strong></td>
+        </tr>
+      `;
+    }).join("");
+
+    tbody.querySelectorAll("tr.clickable").forEach(row => {
+      row.addEventListener("click", () => {
+        state.selectedFilter = row.dataset.accId;
+        document.getElementById("accountFilter").value = state.selectedFilter;
+        recalculateAndRender();
+      });
+    });
+  }
+
+  function renderSchedulesTable(events) {
+    const tbody = document.getElementById("schedulesTableBody");
+    if (!events.length) {
+      tbody.innerHTML = `<tr><td colspan="4" style="color:var(--muted); text-align:center;">–</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = events.map(s => `
+      <tr>
+        <td>${fmtDate(s.date)}</td>
+        <td>
+          ${s.name}
+          ${s.isSynthetic ? `<span class="tag-pill">${t("tagSim")}</span>` : s.isTransfer ? `<span class="tag-pill">${t("tagTransfer")}</span>` : ""}
+        </td>
+        <td style="color:var(--muted);">${s.accountName}</td>
+        <td class="num ${s.amount >= 0 ? "pos" : "neg"}">${s.amount >= 0 ? "+" : ""}${fmtMoney(s.amount)}</td>
+      </tr>
+    `).join("");
+  }
+
+  function renderCustomPlaceholdersList() {
+    const list = document.getElementById("customPlaceholdersList");
+    const accMap = Object.fromEntries(state.data.accounts.map(a => [a.id, a.name]));
+    list.innerHTML = state.customPlaceholders.map(cp => `
+      <div class="cp-item">
+        <span><strong>${cp.name}</strong> (${cp.type === "once" ? fmtDateFull(cp.exactDate) : `${t("dayLabel")} ${cp.day}`}) · ${accMap[cp.accountId] || ""}</span>
+        <span>
+          <strong class="${cp.amount >= 0 ? "pos" : "neg"}">${fmtMoney(cp.amount)}</strong>
+          <button type="button" class="small-btn" data-del-cp="${cp.id}" style="margin-left:6px;">✕</button>
+        </span>
+      </div>
+    `).join("");
+
+    list.querySelectorAll("[data-del-cp]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.customPlaceholders = state.customPlaceholders.filter(x => x.id !== btn.dataset.delCp);
+        saveSettings();
+        recalculateAndRender();
+      });
+    });
+  }
+
+
+  async function loadHistoryAnalytics(monthsParam = "6") {
+    if (!state.isLiveBackend) {
+      // Demo fallback history
+      const today = state.data.today;
+      const dates = [];
+      const start = new Date(today + "T12:00:00");
+      start.setMonth(start.getMonth() - 3);
+      start.setDate(1);
+      for (let d = new Date(start); d <= new Date(today + "T12:00:00"); d.setDate(d.getDate() + 1)) {
+        dates.push(toLocalISO(d));
+      }
+      const balanceSeries = {};
+      state.data.accounts.forEach(a => {
+        balanceSeries[a.id] = dates.map((_, idx) => Number((a.balance - (dates.length - idx) * (a.offbudget ? -15 : 8)).toFixed(2)));
+      });
+      state.historyData = {
+        startStr: dates[0],
+        todayStr: today,
+        dates,
+        balanceSeries,
+        transactions: state.data.upcomingSchedules.map(s => ({
+          accountId: s.accountId,
+          date: today.slice(0, 8) + s.date.slice(8, 10),
+          amount: s.amount,
+          isTransfer: Boolean(s.isTransfer)
+        })),
+        ageOfMoney: { days: 34, trend: 4, unspentPool: 2710, oldestBucketDate: dates[15], oldestUnspentDays: 42 }
+      };
+      renderHistorySection();
+      return;
+    }
+
+    try {
+      const reqMonths = monthsParam === "custom" ? "24" : monthsParam;
+      const res = await fetch(`/api/history?months=${encodeURIComponent(reqMonths)}`);
+      if (res.ok) {
+        state.historyData = await res.json();
+        renderHistorySection();
+      }
+    } catch {}
+  }
+
+
+  function computeAgeOfMoneyForAccounts(accountIdSet) {
+    const today = state.data.today;
+
+    // Paarweise interne Transfers zwischen zwei gleichzeitig ausgewählten Konten neutralisieren
+    const rawTxs = (state.historyData.transactions || [])
+      .filter(tx => accountIdSet.has(tx.accountId) && tx.amount !== 0)
+      .map(tx => ({ ...tx, _used: false }));
+
+    for (let i = 0; i < rawTxs.length; i++) {
+      if (!rawTxs[i].isTransfer || rawTxs[i]._used) continue;
+      for (let j = i + 1; j < rawTxs.length; j++) {
+        if (rawTxs[j]._used || !rawTxs[j].isTransfer) continue;
+        if (rawTxs[i].date === rawTxs[j].date &&
+            rawTxs[i].accountId !== rawTxs[j].accountId &&
+            Math.abs(rawTxs[i].amount + rawTxs[j].amount) < 0.01) {
+          rawTxs[i]._used = true;
+          rawTxs[j]._used = true;
+          break;
+        }
+      }
+    }
+
+    const txs = rawTxs
+      .filter(tx => !tx._used)
+      .sort((a, b) => a.date.localeCompare(b.date) || (b.amount - a.amount));
+
+
+    const incomeBuckets = [];
+    const ageSamples = [];
+    let runningBalance = 0;
+
+    for (const tx of txs) {
+      runningBalance = Number((runningBalance + tx.amount).toFixed(2));
+
+      if (tx.amount > 0) {
+        // Wenn das Konto zuvor im Minus war, deckt der Eingang zuerst das Minus ab
+        const usableIncome = runningBalance > 0 ? Math.min(tx.amount, runningBalance) : 0;
+        if (usableIncome > 0.005) {
+          incomeBuckets.push({ date: tx.date, remaining: usableIncome });
+        }
+      } else {
+        let toSpend = Math.abs(tx.amount);
+        let weightedDays = 0;
+        let matchedAmt = 0;
+        const spendMs = new Date(tx.date + "T12:00:00").getTime();
+
+        while (toSpend > 0.005 && incomeBuckets.length > 0) {
+          const head = incomeBuckets[0];
+          const take = Math.min(head.remaining, toSpend);
+          const incMs = new Date(head.date + "T12:00:00").getTime();
+          const ageDays = Math.max(0, Math.round((spendMs - incMs) / 86400000));
+          weightedDays += ageDays * take;
+          matchedAmt += take;
+          head.remaining -= take;
+          toSpend -= take;
+          if (head.remaining <= 0.005) incomeBuckets.shift();
+        }
+
+        // Für ungedeckte Ausgaben (Konto im Minus) zählt das Alter mit 0 Tagen
+        const totalSpent = Math.abs(tx.amount);
+        ageSamples.push({ date: tx.date, weightedDays, amount: totalSpent });
+
+        // Sobald das Konto auf 0 oder ins Minus fällt, ist sämtliches altes Geld verbraucht
+        if (runningBalance <= 0) {
+          incomeBuckets.length = 0;
+        }
+      }
+    }
+
+    // Betragsgewichteter Durchschnitt der letzten 30 Ausgaben
+    const recent = ageSamples.slice(-30);
+    const recentAmt = recent.reduce((s, x) => s + x.amount, 0);
+    const days = recentAmt > 0 ? Math.round(recent.reduce((s, x) => s + x.weightedDays, 0) / recentAmt) : 0;
+
+    const prev = ageSamples.slice(-60, -30);
+    const prevAmt = prev.reduce((s, x) => s + x.amount, 0);
+    const prevDays = prevAmt > 0 ? Math.round(prev.reduce((s, x) => s + x.weightedDays, 0) / prevAmt) : days;
+
+    const currentSelectedBalance = state.data.accounts
+      .filter(a => accountIdSet.has(a.id))
+      .reduce((s, a) => s + a.balance, 0);
+
+    const unspentPool = currentSelectedBalance <= 0 ? 0 : Math.min(Math.max(0, currentSelectedBalance), incomeBuckets.reduce((s, b) => s + b.remaining, 0));
+    const oldestBucketDate = (unspentPool > 0 && incomeBuckets[0]) ? incomeBuckets[0].date : today;
+    const oldestUnspentDays = unspentPool > 0
+      ? Math.max(0, Math.round((new Date(today + "T12:00:00").getTime() - new Date(oldestBucketDate + "T12:00:00").getTime()) / 86400000))
+      : 0;
+
+    return { days, trend: days - prevDays, unspentPool, oldestBucketDate, oldestUnspentDays };
+  }
+
+  function renderHistorySection() {
+    if (!state.historyData || !state.data) return;
+    const accounts = state.data.accounts;
+
+    if (!state.cfWidgetAccountIds.length) {
+      state.cfWidgetAccountIds = accounts.filter(a => !a.offbudget).map(a => a.id);
+    }
+
+    // Populate history account select
+    const hSel = document.getElementById("histAccountSelect");
+    hSel.innerHTML = `
+      <option value="GROUP_BUDGET">${t("grpBudget")}</option>
+      <option value="GROUP_ALL">${t("grpAll")}</option>
+      ${accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join("")}
+    `;
+    hSel.value = state.histAccountFilter;
+
+    // 1. Render Cashflow This Month Widget
+    const chipsEl = document.getElementById("cfAccountChips");
+    chipsEl.innerHTML = accounts.map(acc => {
+      const checked = state.cfWidgetAccountIds.includes(acc.id) ? "checked" : "";
+      return `<label class="cf-chip"><input type="checkbox" data-cf-acc="${acc.id}" ${checked} /><span>${acc.name}</span></label>`;
+    }).join("");
+
+    chipsEl.querySelectorAll("[data-cf-acc]").forEach(chk => {
+      chk.addEventListener("change", () => {
+        const id = chk.dataset.cfAcc;
+        if (chk.checked && !state.cfWidgetAccountIds.includes(id)) state.cfWidgetAccountIds.push(id);
+        else if (!chk.checked) state.cfWidgetAccountIds = state.cfWidgetAccountIds.filter(x => x !== id);
+        saveSettings();
+        renderHistorySection();
+      });
+    });
+
+    const curMonthPrefix = state.data.today.slice(0, 7);
+    const cfAccSet = new Set(state.cfWidgetAccountIds);
+    const monthTxs = (state.historyData.transactions || []).filter(tx =>
+      tx.date.startsWith(curMonthPrefix) &&
+      cfAccSet.has(tx.accountId) &&
+      (state.cfIncludeTransfers || !tx.isTransfer)
+    );
+
+    const mIn = monthTxs.filter(x => x.amount > 0).reduce((s, x) => s + x.amount, 0);
+    const mOut = monthTxs.filter(x => x.amount < 0).reduce((s, x) => s + Math.abs(x.amount), 0);
+    const mNet = mIn - mOut;
+    const totalVol = Math.max(1, mIn + mOut);
+
+    document.getElementById("cfMonthInVal").textContent = `+${fmtMoney(mIn)}`;
+    document.getElementById("cfMonthOutVal").textContent = `-${fmtMoney(mOut)}`;
+    const netEl = document.getElementById("cfMonthNetVal");
+    netEl.textContent = `${mNet >= 0 ? "+" : ""}${fmtMoney(mNet)}`;
+    netEl.className = `kpi-val ${mNet >= 0 ? "pos" : "neg"}`;
+    document.getElementById("cfBarIn").style.width = `${Math.round((mIn / totalVol) * 100)}%`;
+    document.getElementById("cfBarOut").style.width = `${Math.round((mOut / totalVol) * 100)}%`;
+
+    // 2. Render Age of Money
+    const aom = computeAgeOfMoneyForAccounts(cfAccSet);
+    document.getElementById("aomDaysVal").textContent = String(aom.days);
+    const trendEl = document.getElementById("aomTrendBadge");
+    const sign = aom.trend > 0 ? "+" : "";
+    trendEl.textContent = `${sign}${aom.trend} d vs. prev 10`;
+    trendEl.style.color = aom.trend >= 0 ? "var(--pos)" : "var(--neg)";
+    document.getElementById("aomBufferVal").textContent = fmtMoney(aom.unspentPool);
+    document.getElementById("aomOldestVal").textContent = `${aom.oldestUnspentDays} d (${fmtDate(aom.oldestBucketDate)})`;
+
+    // 3. Render Account Balance History Graph
+    const { dates, balanceSeries } = state.historyData;
+    const today = state.data.today;
+    let fromCut = dates[0];
+    let toCut = today;
+
+    if (state.histRange === "custom") {
+      fromCut = state.histFrom || dates[0];
+      toCut = state.histTo || today;
+    } else if (state.histRange !== "all") {
+      const mBack = Math.max(1, Number(state.histRange) || 6);
+      const dCut = new Date(today + "T12:00:00");
+      dCut.setMonth(dCut.getMonth() - mBack);
+      fromCut = toLocalISO(dCut);
+    }
+
+    const matchingAccs = accounts.filter(a => {
+      if (state.histAccountFilter === "GROUP_BUDGET") return !a.offbudget;
+      if (state.histAccountFilter === "GROUP_ALL") return true;
+      return a.id === state.histAccountFilter;
+    });
+
+    const filteredLabels = [];
+    const filteredValues = [];
+    dates.forEach((dStr, idx) => {
+      if (dStr < fromCut || dStr > toCut) return;
+      filteredLabels.push(fmtDate(dStr));
+      const sum = matchingAccs.reduce((s, a) => s + (balanceSeries[a.id]?.[idx] ?? 0), 0);
+      filteredValues.push(Number(sum.toFixed(2)));
+    });
+
+    const matchingIds = new Set(matchingAccs.map(a => a.id));
+    const _histIsoList = [];
+    const _histEventsMap = {};
+    dates.forEach((dStr, idx) => {
+      if (dStr < fromCut || dStr > toCut) return;
+      _histIsoList.push(dStr);
+      const dayTxs = (state.historyData.transactions || []).filter(tx => tx.date === dStr && matchingIds.has(tx.accountId));
+      _histEventsMap[dStr] = dayTxs.map(tx => {
+        const sign = tx.amount >= 0 ? "+" : "";
+        const who = tx.payeeName && tx.payeeName !== "–" ? tx.payeeName : (tx.categoryName || "Buchung");
+        const cat = (tx.categoryName && tx.categoryName !== "–" && tx.categoryName !== who) ? " (" + tx.categoryName + ")" : "";
+        return " • " + who + cat + ": " + sign + fmtMoney(tx.amount);
+      });
+    });
+
+    const hCtx = document.getElementById("historyChart").getContext("2d");
+    if (state.historyChart) state.historyChart.destroy();
+    state.historyChart = new Chart(hCtx, {
+      type: "line",
+      data: {
+        labels: filteredLabels,
+        datasets: [{
+          label: "Historischer Saldo",
+          data: filteredValues,
+          borderColor: "#34d399",
+          backgroundColor: "rgba(52, 211, 153, 0.14)",
+          borderWidth: 2.2,
+          fill: true,
+          tension: 0.2,
+          pointRadius: filteredLabels.length > 90 ? 1 : 2.5,
+          pointHoverRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            mode: "index",
+            intersect: false,
+            backgroundColor: "rgba(15, 23, 42, 0.96)",
+            borderColor: "#34d399",
+            borderWidth: 1,
+            padding: 12,
+            titleFont: { size: 13, weight: "bold" },
+            bodyFont: { size: 12 },
+            callbacks: {
+              title: function(items) {
+                const idx = items[0] ? items[0].dataIndex : 0;
+                const iso = _histIsoList[idx] || "";
+                if (!iso) return items[0] ? items[0].label : "";
+                const parts = iso.split("-");
+                return "Datum: " + parts[2] + "." + parts[1] + "." + parts[0];
+              },
+              label: function(ctx) {
+                return " Kontostand: " + fmtMoney(ctx.parsed.y);
+              },
+              afterBody: function(items) {
+                const idx = items[0] ? items[0].dataIndex : 0;
+                const iso = _histIsoList[idx] || "";
+                const lines = _histEventsMap[iso] || [];
+                if (!lines.length) return ["", "Keine Buchungen an diesem Tag"];
+                return ["", "Buchungen an diesem Tag:"].concat(lines.slice(0, 15));
+              }
+            }
+          }
+        },
+        scales: {
+          x: { ticks: { color: "#94a3b8", maxTicksLimit: 14 }, grid: { color: "rgba(51,65,85,0.4)" } },
+          y: { ticks: { color: "#94a3b8", callback: function(v) { return fmtMoney(v); } }, grid: { color: "rgba(51,65,85,0.4)" } }
+        }
+      }
+    });
+
+    // 4. Render 4-Month Transaction Calendar
+    renderTransactionCalendar();
+    renderRecentTransactions();
+  }
+
+  function renderTransactionCalendar() {
+    const gridEl = document.getElementById("transactionCalendarGrid");
+    const today = state.data.today;
+    const [curY, curM] = today.split("-").map(Number);
+    const locale = state.lang === "de" ? "de-DE" : "en-US";
+    const weekdays = state.lang === "de" ? ["M", "D", "M", "D", "F", "S", "S"] : ["M", "T", "W", "T", "F", "S", "S"];
+
+    // Aggregate daily non-transfer income & expense across budget accounts
+    const budgetIds = new Set(state.data.accounts.filter(a => !a.offbudget).map(a => a.id));
+    const dailyMap = {};
+    (state.historyData.transactions || []).forEach(tx => {
+      if (tx.isTransfer) return;
+      if (!dailyMap[tx.date]) dailyMap[tx.date] = { inAmt: 0, outAmt: 0 };
+      if (tx.amount > 0) dailyMap[tx.date].inAmt += tx.amount;
+      else if (tx.amount < 0) dailyMap[tx.date].outAmt += Math.abs(tx.amount);
+    });
+
+    const months = [];
+    for (let offset = -3; offset <= 0; offset++) {
+      const dt = new Date(curY, (curM - 1) + offset, 1);
+      months.push({ year: dt.getFullYear(), month0: dt.getMonth() });
+    }
+
+    const startMonthLabel = new Date(months[0].year, months[0].month0, 1).toLocaleDateString(locale, { month: "short", year: "numeric" });
+    const endMonthLabel = new Date(months[3].year, months[3].month0, 1).toLocaleDateString(locale, { month: "short", year: "numeric" });
+    document.getElementById("calRangeLabel").textContent = `${startMonthLabel} - ${endMonthLabel}`;
+
+    gridEl.innerHTML = months.map(({ year, month0 }) => {
+      const monthShort = new Date(year, month0, 1).toLocaleDateString(locale, { month: "short" });
+      const daysInMonth = new Date(year, month0 + 1, 0).getDate();
+      const firstWeekdayMon0 = (new Date(year, month0, 1).getDay() + 6) % 7;
+
+      let monthIn = 0;
+      let monthOut = 0;
+      let maxDayVal = 1;
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${year}-${String(month0 + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        const entry = dailyMap[iso] || { inAmt: 0, outAmt: 0 };
+        monthIn += entry.inAmt;
+        monthOut += entry.outAmt;
+        maxDayVal = Math.max(maxDayVal, entry.inAmt, entry.outAmt);
+      }
+
+      const cells = [];
+      for (let e = 0; e < firstWeekdayMon0; e++) {
+        cells.push('<div class="cal-cell empty"></div>');
+      }
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${year}-${String(month0 + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+        const entry = dailyMap[iso] || { inAmt: 0, outAmt: 0 };
+        const inPct = entry.inAmt > 0 ? Math.max(8, Math.round((entry.inAmt / maxDayVal) * 100)) : 0;
+        const outPct = entry.outAmt > 0 ? Math.max(8, Math.round((entry.outAmt / maxDayVal) * 100)) : 0;
+        const cls = [
+          "cal-cell",
+          entry.inAmt > 0 ? "has-in" : "",
+          entry.outAmt > 0 ? "has-out" : ""
+        ].filter(Boolean).join(" ");
+        const tip = `${fmtDateFull(iso)}: +${fmtMoney(entry.inAmt)} / -${fmtMoney(entry.outAmt)}`;
+
+        cells.push(`
+          <div class="${cls}" title="${tip}">
+            <div class="cal-bars">
+              <div class="cal-half ${entry.inAmt > 0 ? "in-bg" : ""}"><div class="cal-fill-in" style="height:${inPct}%;"></div></div>
+              <div class="cal-half ${entry.outAmt > 0 ? "out-bg" : ""}"><div class="cal-fill-out" style="height:${outPct}%;"></div></div>
+            </div>
+            <span class="cal-num">${d}</span>
+          </div>
+        `);
+      }
+
+      return `
+        <div>
+          <div class="cal-month-head">
+            <strong>${monthShort}</strong>
+            <span>
+              <span class="pos">⬆ ${fmtMoney(monthIn)}</span>
+              <span class="neg" style="margin-left:6px;">⬇ ${fmtMoney(monthOut)}</span>
+            </span>
+          </div>
+          <div class="cal-weekdays">${weekdays.map(w => `<span>${w}</span>`).join("")}</div>
+          <div class="cal-days">${cells.join("")}</div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function bindUIEvents() {
+    document.getElementById("langSelect").addEventListener("change", (e) => {
+      state.lang = e.target.value;
+      applyTranslations();
+      ensureDefaults();
+      saveSettings();
+      recalculateAndRender();
+    });
+
+    document.getElementById("currencySelect").addEventListener("change", (e) => {
+      state.currency = e.target.value;
+      saveSettings();
+      renderCategoryPicker();
+      buildSlidersUI();
+      recalculateAndRender();
+    });
+
+    document.getElementById("accountFilter").addEventListener("change", (e) => {
+      state.selectedFilter = e.target.value;
+      recalculateAndRender();
+    });
+
+    document.getElementById("horizonSelect").addEventListener("change", async (e) => {
+      state.horizonMode = e.target.value;
+      document.getElementById("wealthTargetDate").classList.toggle("hidden", state.horizonMode !== "custom");
+      saveSettings();
+      await ensureHorizonLoaded();
+      recalculateAndRender();
+    });
+
+    document.getElementById("wealthTargetDate").addEventListener("change", async (e) => {
+      state.wealthTargetDate = e.target.value;
+      saveSettings();
+      await ensureHorizonLoaded();
+      recalculateAndRender();
+    });
+
+    document.getElementById("loanTargetDate").addEventListener("change", (e) => {
+      state.loanTargetDate = e.target.value;
+      saveSettings();
+      recalculateAndRender();
+    });
+
+    document.getElementById("ccSettleDay")?.addEventListener("change", (e) => {
+      state.ccSettleDay = Math.min(31, Math.max(1, Number(e.target.value) || 31));
+      e.target.value = state.ccSettleDay;
+      saveSettings();
+      recalculateAndRender();
+    });
+    document.getElementById("chkAutoCcSettle").addEventListener("change", (e) => {
+      state.autoCcSettle = e.target.checked;
+      saveSettings();
+      recalculateAndRender();
+    });
+
+    document.getElementById("bonusTitleInput").addEventListener("input", (e) => {
+      state.bonus.title = e.target.value;
+      saveSettings();
+      recalculateAndRender();
+    });
+
+    const syncBonus = (val) => {
+      const v = Math.max(0, Number(val) || 0);
+      state.bonus.amount = v;
+      document.getElementById("rngExpectedIncome").value = v;
+      document.getElementById("numExpectedIncome").value = v;
+      saveSettings();
+      recalculateAndRender();
+    };
+    document.getElementById("rngExpectedIncome").addEventListener("input", (e) => syncBonus(e.target.value));
+    document.getElementById("numExpectedIncome").addEventListener("input", (e) => syncBonus(e.target.value));
+
+    document.getElementById("bonusFreqSelect").addEventListener("change", (e) => {
+      state.bonus.freqMonths = Number(e.target.value);
+      saveSettings();
+      recalculateAndRender();
+    });
+    document.getElementById("bonusStartMonth").addEventListener("change", (e) => {
+      state.bonus.startMonth = e.target.value;
+      saveSettings();
+      recalculateAndRender();
+    });
+    document.getElementById("salaryPayDay").addEventListener("input", (e) => {
+      state.bonus.payDay = Number(e.target.value) || 28;
+      saveSettings();
+      recalculateAndRender();
+    });
+    document.getElementById("salaryAccountSelect").addEventListener("change", (e) => {
+      state.bonus.accountId = e.target.value;
+      saveSettings();
+      recalculateAndRender();
+    });
+
+    document.getElementById("toggleCatPickerBtn").addEventListener("click", () => {
+      document.getElementById("catPickerDrawer").classList.toggle("hidden");
+      renderCategoryPicker();
+    });
+    document.getElementById("catSearchInput").addEventListener("input", renderCategoryPicker);
+
+    document.getElementById("addCustomCatBtn").addEventListener("click", () => {
+      const inp = document.getElementById("newCustomCatName");
+      const name = inp.value.trim();
+      if (!name) return;
+      state.customCategories.push({ id: `custom_cat_${Date.now()}`, name });
+      inp.value = "";
+      saveSettings();
+      buildSlidersUI();
+      recalculateAndRender();
+    });
+
+    document.getElementById("resetSlidersBtn").addEventListener("click", () => {
+      state.categoryOverrides = {};
+      saveSettings();
+      buildSlidersUI();
+      recalculateAndRender();
+    });
+
+    document.getElementById("toggleLoanPickerBtn").addEventListener("click", () => {
+      document.getElementById("loanPickerDrawer").classList.toggle("hidden");
+      renderLoanPicker();
+    });
+
+    document.getElementById("cpType").addEventListener("change", (e) => {
+      const isOnce = e.target.value === "once";
+      document.getElementById("cpExactDate").classList.toggle("hidden", !isOnce);
+      document.getElementById("cpDay").classList.toggle("hidden", isOnce);
+    });
+
+    document.getElementById("addCustomPlaceholderBtn").addEventListener("click", () => {
+      const name = document.getElementById("cpName").value.trim();
+      const amount = Number(document.getElementById("cpAmount").value);
+      const type = document.getElementById("cpType").value;
+      const exactDate = document.getElementById("cpExactDate").value;
+      const day = Number(document.getElementById("cpDay").value) || 15;
+      const accountId = document.getElementById("cpAccount").value;
+      if (!name || !amount) return;
+      state.customPlaceholders.push({ id: String(Date.now()), name, amount, type, exactDate, day, accountId });
+      document.getElementById("cpName").value = "";
+      document.getElementById("cpAmount").value = "";
+      saveSettings();
+      recalculateAndRender();
+    });
+
+
+    document.getElementById("chkCfTransfers").addEventListener("change", (e) => {
+      state.cfIncludeTransfers = e.target.checked;
+      saveSettings();
+      renderHistorySection();
+    });
+    document.getElementById("histAccountSelect").addEventListener("change", (e) => {
+      state.histAccountFilter = e.target.value;
+      saveSettings();
+      renderHistorySection();
+    });
+    document.getElementById("histRangeSelect").addEventListener("change", async (e) => {
+      state.histRange = e.target.value;
+      const isCustom = state.histRange === "custom";
+      document.getElementById("histFromDate").classList.toggle("hidden", !isCustom);
+      document.getElementById("histToDate").classList.toggle("hidden", !isCustom);
+      saveSettings();
+      await loadHistoryAnalytics(state.histRange);
+    });
+    document.getElementById("histFromDate").addEventListener("change", (e) => {
+      state.histFrom = e.target.value;
+      renderHistorySection();
+    });
+    document.getElementById("histToDate").addEventListener("change", (e) => {
+      state.histTo = e.target.value;
+      renderHistorySection();
+    });
+
+    document.getElementById("refreshBtn").addEventListener("click", () => { loadForecast(true); loadHistoryAnalytics(state.histRange); });
+    document.getElementById("logoutBtn").addEventListener("click", async () => {
+      await fetch("/api/logout", { method: "POST" });
+      location.reload();
+    });
+
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: document.getElementById("loginUser").value,
+          password: document.getElementById("loginPassword").value
+        })
+      });
+      if (res.ok) {
+        await initApp();
+      } else {
+        const err = document.getElementById("loginError");
+        err.textContent = "Invalid username or password.";
+        err.classList.remove("hidden");
+      }
+    });
+  }
+
+  async function ensureHorizonLoaded() {
+    if (!state.isLiveBackend) return;
+    const needed = getHorizonEndISO();
+    if (state.data?.loadedUntil && needed > state.data.loadedUntil) {
+      await loadForecast(false, needed);
+    }
+  }
+
+  async function loadForecast(forceRefresh = false, untilStr = "") {
+    const query = untilStr ? `?until=${encodeURIComponent(untilStr)}` : "";
+    try {
+      const res = await fetch(`/api/forecast${query}`);
+      if (res.status === 401) {
+        document.getElementById("appContainer").classList.add("hidden");
+        document.getElementById("loginOverlay").classList.remove("hidden");
+        return;
+      }
+      if (!res.ok) throw new Error("Backend unavailable");
+      const json = await res.json();
+      state.data = json;
+      state.isLiveBackend = true;
+
+      if (json.defaults) {
+        state.lang = json.defaults.lang || state.lang;
+        state.currency = json.defaults.currency || state.currency;
+      }
+      const localFallback = (() => {
+        try { return JSON.parse(localStorage.getItem("actual_forecast_oss_v1") || "null"); } catch { return null; }
+      })();
+      applySettingsObject(json.savedSettings || localFallback);
+    } catch {
+      state.data = DEMO_DATA;
+      state.isLiveBackend = false;
+      const localFallback = (() => {
+        try { return JSON.parse(localStorage.getItem("actual_forecast_oss_v1") || "null"); } catch { return null; }
+      })();
+      applySettingsObject(localFallback);
+    }
+
+    document.getElementById("loginOverlay").classList.add("hidden");
+    document.getElementById("appContainer").classList.remove("hidden");
+    const badge = document.getElementById("connectionBadge");
+    badge.className = `badge ${state.isLiveBackend ? "live" : "offline"}`;
+
+    applyTranslations();
+    ensureDefaults();
+    buildSlidersUI();
+    recalculateAndRender();
+    document.getElementById("lblLastSync").textContent =
+      `${t("syncPrefix")} ${new Date(state.data.updatedAt).toLocaleTimeString()} · ${t("horizonPrefix")} ${fmtDateFull(state.data.loadedUntil)}`;
+  }
+
+  async function initApp() {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    try {
+      const authRes = await fetch("/api/auth-status");
+      if (authRes.ok) {
+        const auth = await authRes.json();
+        if (auth.defaults) {
+          state.lang = auth.defaults.lang || "en";
+          state.currency = auth.defaults.currency || "EUR";
+        }
+        document.getElementById("logoutBtn").classList.toggle("hidden", !auth.authEnabled);
+        if (auth.authEnabled && !auth.authenticated) {
+          document.getElementById("loginOverlay").classList.remove("hidden");
+          return;
+        }
+      }
+    } catch {}
+    await loadForecast();
+    await loadHistoryAnalytics(state.histRange);
+  }
+
+  // Fail-Safe Start
+  try { bindUIEvents(); } catch (e) { console.error("bindUIEvents:", e); }
+  initApp().catch(e => { console.error("initApp:", e); document.getElementById("appContainer").classList.remove("hidden"); });
+
+  // === 12-MONATS-BUDGET-MATRIX & STAGED EDITING ===
+  const matrixState = { data: null, staged: {}, editingKey: null };
+  const MONTH_SHORT_DE = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+  function fmtMonthHeader(ym) {
+    const [y, m] = ym.split("-");
+    return `${MONTH_SHORT_DE[Number(m) - 1]} ${y.slice(2)}`;
+  }
+  function updateStagedUI() {
+    const count = Object.keys(matrixState.staged).length;
+    const badge = document.getElementById("navStagedBadge");
+    const bar = document.getElementById("matrixStagingBar");
+    if (badge) { badge.textContent = String(count); badge.classList.toggle("hidden", count === 0); }
+    if (bar) { bar.classList.toggle("hidden", count === 0); }
+    const lbl = document.getElementById("stagedCountLabel");
+    if (lbl) lbl.textContent = count === 1 ? "1 Zelle" : `${count} Zellen`;
+  }
+  function switchAppTab(tabName) {
+    document.querySelectorAll(".nav-tab").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.tab === tabName);
+    });
+    document.getElementById("viewForecast")?.classList.toggle("hidden", tabName !== "forecast");
+    document.getElementById("viewBudgetMatrix")?.classList.toggle("hidden", tabName !== "matrix");
+    if (tabName === "matrix" && !matrixState.data) loadBudgetMatrix();
+  }
+  document.querySelectorAll(".nav-tab").forEach(btn => {
+    btn.addEventListener("click", () => switchAppTab(btn.dataset.tab));
+  });
+  async function loadBudgetMatrix() {
+    const sub = document.getElementById("matrixSubtitle");
+    const startSel = document.getElementById("matrixStartSelect").value;
+    const startParam = startSel === "rolling" ? "" : `?start=${encodeURIComponent(startSel)}`;
+    sub.textContent = "Lade 12-Monats-Budgets & Terminpläne aus Actual...";
+    try {
+      const res = await fetch(`/api/budget-matrix${startParam}`);
+      if (res.status === 401) { if (typeof showLogin === "function") showLogin(); return; }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      matrixState.data = await res.json();
+      const dt = new Date(matrixState.data.updatedAt);
+      sub.textContent = `Zeitraum: ${fmtMonthHeader(matrixState.data.months[0])} – ${fmtMonthHeader(matrixState.data.months[matrixState.data.months.length - 1])} • Stand: ${dt.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr`;
+      renderBudgetMatrix();
+    } catch (err) {
+      sub.textContent = `Fehler beim Laden der Matrix: ${err.message}`;
+    }
+  }
+  function renderBudgetMatrix() {
+    const d = matrixState.data;
+    if (!d) return;
+    const fmt = typeof fmtEUR === "function" ? fmtEUR : (v) => Number(v || 0).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+    const viewMode = document.getElementById("matrixViewMode").value;
+    const highlightSched = document.getElementById("chkHighlightSched").checked;
+    const months = d.months;
+
+    document.getElementById("matrixThead").innerHTML = `<tr><th>Kategorie / Gruppe</th>${months.map(m => `<th class="${m === d.currentMonth ? "cur-month" : ""}">${fmtMonthHeader(m)}</th>`).join("")}<th class="matrix-sum-col">12M Summe</th><th class="matrix-sum-col">Ø / Mon.</th></tr>`;
+
+    let totalInc12 = 0, totalBud12 = 0, totalAct12 = 0;
+    const colBudTotals = Object.fromEntries(months.map(m => [m, 0]));
+    const colActTotals = Object.fromEntries(months.map(m => [m, 0]));
+    let tbodyHtml = "";
+
+    for (const grp of d.groups) {
+      tbodyHtml += `<tr class="matrix-group-row"><td colspan="${months.length + 3}">${grp.name} ${grp.isIncome ? "(Einnahmen)" : ""}</td></tr>`;
+      for (const cat of grp.categories) {
+        let rowSum = 0, rowCellsHtml = "";
+        for (const m of months) {
+          const cell = cat.cells[m] || { budgeted: 0, spent: 0, scheduled: 0, schedules: [] };
+          const sKey = `${cat.id}|${m}`;
+          const stagedEntry = matrixState.staged[sKey];
+          const effectiveBudget = stagedEntry ? stagedEntry.amount : cell.budgeted;
+          const actualOut = grp.isIncome ? (cell.spent + cell.scheduled) : (Math.abs(cell.spent) + Math.abs(cell.scheduled));
+
+          if (grp.isIncome) totalInc12 += Math.max(effectiveBudget, actualOut);
+          else { colBudTotals[m] += effectiveBudget; colActTotals[m] += actualOut; totalBud12 += effectiveBudget; totalAct12 += actualOut; }
+
+          let displayVal = effectiveBudget;
+          if (viewMode === "actual") displayVal = actualOut;
+          else if (viewMode === "diff") displayVal = effectiveBudget - actualOut;
+          rowSum += displayVal;
+
+          const hasSched = highlightSched && Math.abs(cell.scheduled) > 0.01;
+          const schedTooltip = cell.schedules?.length ? "Terminpläne: " + cell.schedules.map(x => `${x.date.slice(8,10)}.${x.date.slice(5,7)}. ${x.name} (${fmt(x.amount)})`).join(", ") : "";
+
+          if (matrixState.editingKey === sKey) {
+            rowCellsHtml += `<td class="matrix-cell staged"><input type="number" step="5" class="cell-editor-input" id="activeMatrixInput" data-orig="${cell.budgeted}" value="${effectiveBudget}" /></td>`;
+          } else {
+            let innerHtml = viewMode === "combined"
+              ? `<span class="cell-main">${fmt(effectiveBudget)}</span><span class="cell-sub ${actualOut > effectiveBudget && !grp.isIncome ? "neg" : ""}">Ist/Plan: ${fmt(actualOut)}</span>`
+              : viewMode === "diff"
+                ? `<span class="cell-main ${displayVal < 0 ? "neg" : displayVal > 0 ? "pos" : ""}">${fmt(displayVal)}</span>`
+                : `<span class="cell-main">${fmt(displayVal)}</span>`;
+            rowCellsHtml += `<td class="matrix-cell ${stagedEntry ? "staged" : ""} ${hasSched ? "has-sched" : ""}" data-edit-key="${sKey}" data-orig="${cell.budgeted}" title="${schedTooltip}">${innerHtml}</td>`;
+          }
+        }
+        tbodyHtml += `<tr><td title="${cat.name}">${cat.name}</td>${rowCellsHtml}<td class="num matrix-sum-col">${fmt(rowSum)}</td><td class="num matrix-sum-col" style="color:var(--muted);">${fmt(rowSum / months.length)}</td></tr>`;
+      }
+    }
+    document.getElementById("matrixTbody").innerHTML = tbodyHtml;
+
+    const tot12Bud = Object.values(colBudTotals).reduce((a, b) => a + b, 0);
+    document.getElementById("matrixTfoot").innerHTML = `<tr><td>Summe Ausgaben (Soll / Plan)</td>${months.map(m => `<td class="num"><div>${fmt(colBudTotals[m])}</div><div style="font-size:0.7rem; color:var(--muted);">Plan: ${fmt(colActTotals[m])}</div></td>`).join("")}<td class="num matrix-sum-col">${fmt(tot12Bud)}</td><td class="num matrix-sum-col">${fmt(tot12Bud / months.length)}</td></tr>`;
+
+    document.getElementById("mxKpiIncome").textContent = fmt(totalInc12);
+    document.getElementById("mxKpiIncomeSub").textContent = `Ø ${fmt(totalInc12 / months.length)} / Monat`;
+    document.getElementById("mxKpiBudgeted").textContent = fmt(totalBud12);
+    document.getElementById("mxKpiBudgetedSub").textContent = `Ø ${fmt(totalBud12 / months.length)} / Monat`;
+    document.getElementById("mxKpiActual").textContent = fmt(totalAct12);
+    document.getElementById("mxKpiActualSub").textContent = `Ø ${fmt(totalAct12 / months.length)} / Monat`;
+    const netSavings = totalInc12 - Math.max(totalBud12, totalAct12);
+    const savingsRate = totalInc12 > 0 ? ((netSavings / totalInc12) * 100).toFixed(1) : "0.0";
+    const savEl = document.getElementById("mxKpiSavings");
+    savEl.textContent = fmt(netSavings);
+    savEl.className = `kpi-value ${netSavings >= 0 ? "pos" : "neg"}`;
+    document.getElementById("mxKpiSavingsSub").textContent = `Sparquote: ${savingsRate} %`;
+
+    const activeInp = document.getElementById("activeMatrixInput");
+    if (activeInp) {
+      activeInp.focus();
+      activeInp.select();
+      const commitInline = () => {
+        const key = matrixState.editingKey;
+        if (!key) return;
+        const [categoryId, month] = key.split("|");
+        const orig = Number(activeInp.dataset.orig ?? matrixState.staged[key]?.original ?? 0);
+        const newVal = Number(activeInp.value);
+        matrixState.editingKey = null;
+        if (!Number.isNaN(newVal)) {
+          if (Math.abs(newVal - orig) < 0.005) delete matrixState.staged[key];
+          else matrixState.staged[key] = { categoryId, month, original: orig, amount: Number(newVal.toFixed(2)) };
+        }
+        updateStagedUI();
+        renderBudgetMatrix();
+      };
+      activeInp.addEventListener("blur", commitInline);
+      activeInp.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") { ev.preventDefault(); commitInline(); }
+        if (ev.key === "Escape") { matrixState.editingKey = null; renderBudgetMatrix(); }
+      });
+    } else {
+      document.querySelectorAll("[data-edit-key]").forEach(td => {
+        td.addEventListener("click", () => {
+          const key = td.dataset.editKey;
+          const orig = Number(td.dataset.orig || 0);
+          if (!matrixState.staged[key]) {
+            const [categoryId, month] = key.split("|");
+            matrixState.staged[key] = { categoryId, month, original: orig, amount: orig };
+          }
+          matrixState.editingKey = key;
+          renderBudgetMatrix();
+        });
+      });
+    }
+  }
+  document.getElementById("reloadMatrixBtn")?.addEventListener("click", loadBudgetMatrix);
+  document.getElementById("matrixStartSelect")?.addEventListener("change", loadBudgetMatrix);
+  document.getElementById("matrixViewMode")?.addEventListener("change", renderBudgetMatrix);
+  document.getElementById("chkHighlightSched")?.addEventListener("change", renderBudgetMatrix);
+  document.getElementById("discardStagedBtn")?.addEventListener("click", () => {
+    matrixState.staged = {}; matrixState.editingKey = null; updateStagedUI(); renderBudgetMatrix();
+  });
+  document.getElementById("commitStagedBtn")?.addEventListener("click", async () => {
+    const changes = Object.values(matrixState.staged);
+    if (!changes.length) return;
+    const btn = document.getElementById("commitStagedBtn");
+    btn.disabled = true; btn.textContent = "Speichere in Actual...";
+    try {
+      const res = await fetch("/api/budget-matrix/commit", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ changes })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      matrixState.staged = {}; updateStagedUI();
+      await loadBudgetMatrix();
+    } catch (err) { alert("Speichern fehlgeschlagen: " + err.message); }
+    finally { btn.disabled = false; btn.textContent = "In Actual speichern ✓"; }
+  });
+  
+
+  function stageCellValue(categoryId, month, original, newAmount) {
+    const rounded = Number(Number(newAmount).toFixed(2));
+    const key = `${categoryId}|${month}`;
+    if (Math.abs(rounded - original) < 0.005) {
+      delete matrixState.staged[key];
+    } else {
+      matrixState.staged[key] = { categoryId, month, original, amount: rounded };
+    }
+  }
+
+  // Komfort 1: Vormonat in leere Zukunftsmonate kopieren
+  document.getElementById("btnFillFromPrev")?.addEventListener("click", () => {
+    const d = matrixState.data;
+    if (!d) return;
+    const curIdx = Math.max(0, d.months.indexOf(d.currentMonth));
+    for (const grp of d.groups) {
+      for (const cat of grp.categories) {
+        for (let i = curIdx; i < d.months.length; i++) {
+          if (i === 0) continue;
+          const m = d.months[i];
+          const prevM = d.months[i - 1];
+          const curCell = cat.cells[m] || { budgeted: 0 };
+          const prevVal = matrixState.staged[`${cat.id}|${prevM}`]?.amount ?? (cat.cells[prevM]?.budgeted || 0);
+          const curVal = matrixState.staged[`${cat.id}|${m}`]?.amount ?? curCell.budgeted;
+          if (Math.abs(curVal) < 0.005 && prevVal > 0.005) {
+            stageCellValue(cat.id, m, curCell.budgeted, prevVal);
+          }
+        }
+      }
+    }
+    updateStagedUI();
+    renderBudgetMatrix();
+  });
+
+  // Komfort 2: Geplante Terminpläne ab aktuellem Monat als Budget-Soll übernehmen
+  document.getElementById("btnApplySchedules")?.addEventListener("click", () => {
+    const d = matrixState.data;
+    if (!d) return;
+    for (const grp of d.groups) {
+      if (grp.isIncome) continue;
+      for (const cat of grp.categories) {
+        for (const m of d.months) {
+          if (m < d.currentMonth) continue;
+          const cell = cat.cells[m] || { budgeted: 0, scheduled: 0 };
+          const schedNeed = Math.abs(cell.scheduled || 0);
+          if (schedNeed > 0.005) {
+            const currentPlanned = matrixState.staged[`${cat.id}|${m}`]?.amount ?? cell.budgeted;
+            const targetVal = Math.max(currentPlanned, schedNeed);
+            stageCellValue(cat.id, m, cell.budgeted, targetVal);
+          }
+        }
+      }
+    }
+    updateStagedUI();
+    renderBudgetMatrix();
+  });
+
+  // Komfort 3: Unterjährige Terminpläne (z. B. Quartals-/Jahreskosten) auf 12M glätten
+  document.getElementById("btnSmoothAnnual")?.addEventListener("click", () => {
+    const d = matrixState.data;
+    if (!d) return;
+    for (const grp of d.groups) {
+      if (grp.isIncome) continue;
+      for (const cat of grp.categories) {
+        const schedVals = d.months.map(m => Math.abs(cat.cells[m]?.scheduled || 0));
+        const nonZeroMonths = schedVals.filter(v => v > 0.005).length;
+        const total12Sched = schedVals.reduce((a, b) => a + b, 0);
+        // Nur Kategorien glätten, die unterjährig (1 bis 6 Monate im Jahr) fällig werden
+        if (total12Sched > 0.005 && nonZeroMonths >= 1 && nonZeroMonths <= 6) {
+          const monthlySmooth = total12Sched / d.months.length;
+          for (const m of d.months) {
+            if (m < d.currentMonth) continue;
+            const orig = cat.cells[m]?.budgeted || 0;
+            stageCellValue(cat.id, m, orig, monthlySmooth);
+          }
+        }
+      }
+    }
+    updateStagedUI();
+    renderBudgetMatrix();
+  });
+
+
+  function renderRecentTransactions() {
+    const tbody = document.getElementById("recentTxTableBody");
+    const summaryEl = document.getElementById("recentTxSummary");
+    if (!tbody || !state.historyData || !state.data) return;
+
+    const fmt = typeof fmtMoney === "function" ? fmtMoney : (typeof fmtEUR === "function" ? fmtEUR : (v) => Number(v).toFixed(2) + " €");
+    const accounts = state.data.accounts || [];
+    const accSel = document.getElementById("recentTxAccountSelect");
+    const prevAccVal = accSel.value || "GROUP_BUDGET";
+    accSel.innerHTML = `
+      <option value="GROUP_BUDGET">Alle Budgetkonten</option>
+      <option value="GROUP_ALL">Alle Konten (inkl. Off-Budget)</option>
+      ${accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join("")}
+    `;
+    accSel.value = prevAccVal;
+
+    const today = state.data.today;
+    const rangeMode = document.getElementById("recentTxRangeSelect").value;
+    const searchQ = (document.getElementById("recentTxSearch").value || "").trim().toLowerCase();
+
+    let fromStr = today;
+    let toStr = today;
+
+    if (rangeMode === "custom") {
+      fromStr = document.getElementById("recentTxFrom").value || today.slice(0, 8) + "01";
+      toStr = document.getElementById("recentTxTo").value || today;
+    } else if (rangeMode === "month") {
+      fromStr = today.slice(0, 8) + "01";
+    } else {
+      const daysBack = Math.max(1, Number(rangeMode) || 30);
+      const dt = new Date(today + "T12:00:00");
+      dt.setDate(dt.getDate() - daysBack);
+      fromStr = toLocalISO(dt);
+    }
+
+    const budgetSet = new Set(accounts.filter(a => !a.offbudget).map(a => a.id));
+    const accNameMap = Object.fromEntries(accounts.map(a => [a.id, a.name]));
+
+    const filtered = (state.historyData.transactions || [])
+      .filter(tx => {
+        if (tx.date < fromStr || tx.date > toStr) return false;
+        if (prevAccVal === "GROUP_BUDGET" && !budgetSet.has(tx.accountId)) return false;
+        if (prevAccVal !== "GROUP_BUDGET" && prevAccVal !== "GROUP_ALL" && tx.accountId !== prevAccVal) return false;
+        if (searchQ) {
+          const hay = `${tx.payeeName || ""} ${tx.categoryName || ""} ${tx.notes || ""}`.toLowerCase();
+          if (!hay.includes(searchQ)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    const sumIn = filtered.filter(x => x.amount > 0).reduce((s, x) => s + x.amount, 0);
+    const sumOut = filtered.filter(x => x.amount < 0).reduce((s, x) => s + x.amount, 0);
+
+    summaryEl.textContent = `${filtered.length} Buchungen (${fmtDateFull(fromStr)} – ${fmtDateFull(toStr)}) • Einnahmen: +${fmt(sumIn)} • Ausgaben: ${fmt(sumOut)}`;
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:16px;">Keine Buchungen im gewählten Zeitraum gefunden.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered.slice(0, 250).map(tx => {
+      const [y, m, d] = tx.date.split("-");
+      const dateDe = `${d}.${m}.${y}`;
+      const accLabel = tx.accountName || accNameMap[tx.accountId] || "–";
+      const noteBadge = tx.notes ? ` <span style="color:var(--muted); font-size:0.76rem;">(${tx.notes})</span>` : "";
+      return `
+        <tr>
+          <td>${dateDe}</td>
+          <td><strong>${tx.payeeName || "–"}</strong>${noteBadge}</td>
+          <td style="color:var(--muted);">${tx.categoryName || "–"}</td>
+          <td style="color:var(--muted);">${accLabel}</td>
+          <td class="num ${tx.amount >= 0 ? "pos" : "neg"}">${tx.amount >= 0 ? "+" : ""}${fmt(tx.amount)}</td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  document.getElementById("recentTxSearch")?.addEventListener("input", renderRecentTransactions);
+  document.getElementById("recentTxAccountSelect")?.addEventListener("change", renderRecentTransactions);
+  document.getElementById("recentTxRangeSelect")?.addEventListener("change", (e) => {
+    const isCustom = e.target.value === "custom";
+    document.getElementById("recentTxFrom")?.classList.toggle("hidden", !isCustom);
+    document.getElementById("recentTxTo")?.classList.toggle("hidden", !isCustom);
+    renderRecentTransactions();
+  });
+  document.getElementById("recentTxFrom")?.addEventListener("change", renderRecentTransactions);
+  document.getElementById("recentTxTo")?.addEventListener("change", renderRecentTransactions);
+  
+</script>
+</body>
+</html>

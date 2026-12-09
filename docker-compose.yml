@@ -1,0 +1,20 @@
+name: actual-cashflow-test
+services:
+  actual-cashflow-forecast:
+    build: .
+    container_name: actual-cashflow-test
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      - ACTUAL_URL=${ACTUAL_URL}
+      - ACTUAL_PASSWORD=${ACTUAL_PASSWORD}
+      - ACTUAL_SYNC_ID=${ACTUAL_SYNC_ID}
+      - ACTUAL_ENCRYPTION_PASSWORD=${ACTUAL_ENCRYPTION_PASSWORD}
+      - DASHBOARD_USER=${DASHBOARD_USER}
+      - DASHBOARD_PASSWORD=${DASHBOARD_PASSWORD}
+      - DEFAULT_LANG=${DEFAULT_LANG}
+      - DEFAULT_CURRENCY=${DEFAULT_CURRENCY}
+    volumes:
+      - ./data:/app/data
+      - ./cache:/app/actual-cache

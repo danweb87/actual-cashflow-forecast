@@ -1,0 +1,23 @@
+{
+  "name": "actual-cashflow-forecast",
+  "version": "1.0.0",
+  "description": "Read-only cashflow forecast, variable budget simulator, and loan amortization companion dashboard for Actual Budget.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": [
+    "actual-budget",
+    "personal-finance",
+    "cashflow",
+    "forecast",
+    "self-hosted",
+    "pwa"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@actual-app/api": "latest",
+    "express": "^4.21.2"
+  }
+}
