@@ -10,16 +10,56 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+const DATA_DIR = './actual-cache';
+
+const CONFIG_FILE_PATH = './data/config.json';
+const CONFIG_FILE = './data/config.json';
+
+function readServerConfig() {
+  try {
+    if (fs.existsSync(CONFIG_FILE)) return JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+  } catch (err) {
+    console.error('config.json Lesefehler:', err);
+  }
+  return {};
+}
+
+function writeServerConfig(payload) {
+  if (!fs.existsSync('./data')) fs.mkdirSync('./data', { recursive: true });
+  const tmpFile = `${CONFIG_FILE}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(payload, null, 2), 'utf8');
+  fs.renameSync(tmpFile, CONFIG_FILE);
+}
+
+function getRuntimeConfig() {
+  const f = readServerConfig();
+  return {
+    ACTUAL_URL: String(f.ACTUAL_URL ?? process.env.ACTUAL_URL ?? '').trim(),
+    ACTUAL_PASSWORD: String(f.ACTUAL_PASSWORD ?? process.env.ACTUAL_PASSWORD ?? ''),
+    ACTUAL_SYNC_ID: String(f.ACTUAL_SYNC_ID ?? process.env.ACTUAL_SYNC_ID ?? '').trim(),
+    ACTUAL_ENCRYPTION_PASSWORD: String(f.ACTUAL_ENCRYPTION_PASSWORD ?? process.env.ACTUAL_ENCRYPTION_PASSWORD ?? ''),
+    DASHBOARD_USER: String(f.DASHBOARD_USER ?? process.env.DASHBOARD_USER ?? 'admin').trim() || 'admin',
+    DASHBOARD_PASSWORD: String(f.DASHBOARD_PASSWORD ?? process.env.DASHBOARD_PASSWORD ?? ''),
+    DEFAULT_LANG: String(f.DEFAULT_LANG ?? process.env.DEFAULT_LANG ?? 'de'),
+    DEFAULT_CURRENCY: String(f.DEFAULT_CURRENCY ?? process.env.DEFAULT_CURRENCY ?? 'EUR')
+  };
+}
+
+function isSetupComplete() {
+  const c = getRuntimeConfig();
+  return Boolean(c.ACTUAL_URL && c.ACTUAL_PASSWORD && c.ACTUAL_SYNC_ID);
+}
+
 process.on('unhandledRejection', (err) => console.error('Unhandled Rejection:', err));
 process.on('uncaughtException', (err) => console.error('Uncaught Exception:', err));
 
 app.use(express.json({ limit: '1mb' }));
 
 const PORT = Number(process.env.PORT) || 3000;
-const ACTUAL_URL = (process.env.ACTUAL_URL || '').replace(/\/+$/, '');
-const ACTUAL_PASSWORD = process.env.ACTUAL_PASSWORD || '';
-const ACTUAL_SYNC_ID = process.env.ACTUAL_SYNC_ID || '';
-const ACTUAL_ENCRYPTION_PASSWORD = process.env.ACTUAL_ENCRYPTION_PASSWORD || '';
+const ACTUAL_URL = (getRuntimeConfig().ACTUAL_URL || '').replace(/\/+$/, '');
+const ACTUAL_PASSWORD = getRuntimeConfig().ACTUAL_PASSWORD || '';
+const ACTUAL_SYNC_ID = getRuntimeConfig().ACTUAL_SYNC_ID || '';
+const ACTUAL_ENCRYPTION_PASSWORD = getRuntimeConfig().ACTUAL_ENCRYPTION_PASSWORD || '';
 const DASHBOARD_USER = process.env.DASHBOARD_USER || 'admin';
 const DASHBOARD_PASSWORD = process.env.DASHBOARD_PASSWORD || '';
 const DEFAULT_LANG = process.env.DEFAULT_LANG || 'en';
@@ -87,7 +127,8 @@ function parseCookies(cookieHeader = '') {
 }
 
 function isAuthenticated(req) {
-  if (!DASHBOARD_PASSWORD) return true;
+  const { DASHBOARD_PASSWORD } = getRuntimeConfig();
+  if (!getRuntimeConfig().DASHBOARD_PASSWORD) return true;
   const cookies = parseCookies(req.headers.cookie);
   const token = cookies[COOKIE_NAME];
   if (!token || !sessions.has(token)) return false;
@@ -95,7 +136,7 @@ function isAuthenticated(req) {
   const expiresAt = sessions.get(token);
   if (Date.now() > expiresAt) {
     sessions.delete(token);
-    saveSessions(sessions);
+    if (typeof saveSessions === 'function') saveSessions(sessions);
     return false;
   }
   return true;
@@ -180,21 +221,135 @@ function expandScheduleDates(schedule, todayStr, horizonEndStr) {
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
-    configured: Boolean(ACTUAL_URL && ACTUAL_PASSWORD && ACTUAL_SYNC_ID),
-    defaults: { lang: DEFAULT_LANG, currency: DEFAULT_CURRENCY }
+    configured: isSetupComplete(),
+    defaults: { lang: getRuntimeConfig().DEFAULT_LANG, currency: getRuntimeConfig().DEFAULT_CURRENCY }
   });
 });
 
 app.get('/api/auth-status', (req, res) => {
+  const cfg = getRuntimeConfig();
   res.json({
-    authEnabled: Boolean(DASHBOARD_PASSWORD),
+    setupRequired: !isSetupComplete(),
+    authRequired: Boolean(cfg.DASHBOARD_PASSWORD),
     authenticated: isAuthenticated(req),
-    defaults: { lang: DEFAULT_LANG, currency: DEFAULT_CURRENCY }
+    user: cfg.DASHBOARD_USER || 'admin'
   });
 });
 
+
+app.get('/api/setup/status', (req, res) => {
+  const cfg = getRuntimeConfig();
+  const configured = isSetupComplete();
+  // Falls bereits eingerichtet, Konfigurationsdetails nur an eingeloggte Nutzer ausliefern
+  if (configured && !isAuthenticated(req)) {
+    return res.json({ configured: true, authRequired: true });
+  }
+  res.json({
+    configured,
+    authRequired: Boolean(cfg.DASHBOARD_PASSWORD),
+    config: configured ? {
+      ACTUAL_URL: cfg.ACTUAL_URL,
+      ACTUAL_SYNC_ID: cfg.ACTUAL_SYNC_ID,
+      DASHBOARD_USER: cfg.DASHBOARD_USER,
+      hasDashboardPassword: Boolean(cfg.DASHBOARD_PASSWORD),
+      hasEncryptionPassword: Boolean(cfg.ACTUAL_ENCRYPTION_PASSWORD),
+      DEFAULT_LANG: cfg.DEFAULT_LANG,
+      DEFAULT_CURRENCY: cfg.DEFAULT_CURRENCY
+    } : null
+  });
+});
+
+app.post('/api/setup/test', async (req, res) => {
+  if (isSetupComplete() && !isAuthenticated(req)) {
+    return res.status(401).json({ error: 'Nicht angemeldet', authRequired: true });
+  }
+  const existing = getRuntimeConfig();
+  const serverURL = String(req.body?.ACTUAL_URL || existing.ACTUAL_URL || '').trim().replace(/\/+$/, '');
+  const password = req.body?.ACTUAL_PASSWORD || existing.ACTUAL_PASSWORD || '';
+
+  if (!serverURL || !password) {
+    return res.status(400).json({ error: 'Bitte Server-URL und Actual-Passwort eingeben.' });
+  }
+
+  const testCacheDir = '/tmp/actual-setup-test';
+  if (!fs.existsSync(testCacheDir)) fs.mkdirSync(testCacheDir, { recursive: true });
+
+  try {
+    await api.init({ dataDir: testCacheDir, serverURL, password });
+    const budgets = await api.getBudgets();
+    await api.shutdown();
+
+    const uniqueBudgets = [];
+    const seen = new Set();
+    for (const b of budgets || []) {
+      const syncId = b.groupId || b.id;
+      if (!syncId || seen.has(syncId)) continue;
+      seen.add(syncId);
+      uniqueBudgets.push({
+        syncId,
+        name: b.name || syncId,
+        encrypted: Boolean(b.encryptKeyId || b.hasKey)
+      });
+    }
+    res.json({ ok: true, budgets: uniqueBudgets });
+  } catch (err) {
+    try { await api.shutdown(); } catch {}
+    const msg = err?.message || (typeof err === 'string' ? err : 'Verbindung zu Actual fehlgeschlagen.');
+    res.status(400).json({ error: msg });
+  }
+});
+
+app.post('/api/setup', (req, res) => {
+  if (isSetupComplete() && !isAuthenticated(req)) {
+    return res.status(401).json({ error: 'Nicht angemeldet', authRequired: true });
+  }
+  const existing = getRuntimeConfig();
+  const body = req.body || {};
+
+  const nextConfig = {
+    ACTUAL_URL: String(body.ACTUAL_URL ?? existing.ACTUAL_URL ?? '').trim().replace(/\/+$/, ''),
+    ACTUAL_PASSWORD: body.ACTUAL_PASSWORD ? String(body.ACTUAL_PASSWORD) : existing.ACTUAL_PASSWORD,
+    ACTUAL_SYNC_ID: String(body.ACTUAL_SYNC_ID ?? existing.ACTUAL_SYNC_ID ?? '').trim(),
+    ACTUAL_ENCRYPTION_PASSWORD: body.ACTUAL_ENCRYPTION_PASSWORD !== undefined
+      ? String(body.ACTUAL_ENCRYPTION_PASSWORD)
+      : existing.ACTUAL_ENCRYPTION_PASSWORD,
+    DASHBOARD_USER: String(body.DASHBOARD_USER ?? existing.DASHBOARD_USER ?? 'admin').trim() || 'admin',
+    DASHBOARD_PASSWORD: body.DASHBOARD_PASSWORD !== undefined
+      ? String(body.DASHBOARD_PASSWORD)
+      : existing.DASHBOARD_PASSWORD,
+    DEFAULT_LANG: String(body.DEFAULT_LANG ?? existing.DEFAULT_LANG ?? 'de'),
+    DEFAULT_CURRENCY: String(body.DEFAULT_CURRENCY ?? existing.DEFAULT_CURRENCY ?? 'EUR'),
+    updatedAt: new Date().toISOString()
+  };
+
+  if (!nextConfig.ACTUAL_URL || !nextConfig.ACTUAL_PASSWORD || !nextConfig.ACTUAL_SYNC_ID) {
+    return res.status(400).json({ error: 'Server-URL, Actual-Passwort und Budget (Sync-ID) sind erforderlich.' });
+  }
+
+  writeServerConfig(nextConfig);
+
+  // Direkt gültige Session ausstellen, falls Dashboard-Passwort gesetzt ist
+  if (nextConfig.DASHBOARD_PASSWORD) {
+    const token = crypto.randomBytes(32).toString('hex');
+    sessions.set(token, Date.now() + SESSION_TTL_MS);
+    if (typeof saveSessions === 'function') saveSessions(sessions);
+    const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    const cookieParts = [
+      `${COOKIE_NAME}=${token}`,
+      'Path=/',
+      'HttpOnly',
+      'SameSite=Lax',
+      `Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`
+    ];
+    if (isSecure) cookieParts.push('Secure');
+    res.setHeader('Set-Cookie', cookieParts.join('; '));
+  }
+
+  res.json({ ok: true });
+});
+
 app.post('/api/login', (req, res) => {
-  if (!DASHBOARD_PASSWORD) return res.json({ ok: true, authEnabled: false });
+  if (!getRuntimeConfig().DASHBOARD_PASSWORD) return res.json({ ok: true, authEnabled: false });
 
   const { username = '', password = '' } = req.body || {};
   if (safeEqual(username.trim(), DASHBOARD_USER) && safeEqual(password, DASHBOARD_PASSWORD)) {
@@ -249,6 +404,7 @@ app.post('/api/settings', (req, res) => {
 let isSyncing = false;
 
 async function fetchLiveForecastData(requestedUntilStr) {
+  const { ACTUAL_URL, ACTUAL_PASSWORD, ACTUAL_SYNC_ID, ACTUAL_ENCRYPTION_PASSWORD } = getRuntimeConfig();
   if (!ACTUAL_URL || !ACTUAL_PASSWORD || !ACTUAL_SYNC_ID) {
     throw new Error('Missing ACTUAL_URL, ACTUAL_PASSWORD, or ACTUAL_SYNC_ID environment variables.');
   }
@@ -421,6 +577,7 @@ app.get('/api/forecast', async (req, res) => {
 
 
 async function fetchHistoricalAnalytics(monthsBackParam) {
+  const { ACTUAL_URL, ACTUAL_PASSWORD, ACTUAL_SYNC_ID, ACTUAL_ENCRYPTION_PASSWORD } = getRuntimeConfig();
   if (!ACTUAL_URL || !ACTUAL_PASSWORD || !ACTUAL_SYNC_ID) {
     throw new Error('Missing ACTUAL_URL, ACTUAL_PASSWORD, or ACTUAL_SYNC_ID environment variables.');
   }

@@ -513,8 +513,99 @@
     }
     #viewForecast .chart-wrap { height: 360px; }
     </style>
+<style id="setupGateStyle">
+  body.app-booting > * { display: none !important; }
+  body.setup-mode > *:not(#setupOverlay) { display: none !important; }
+  body.setup-mode #setupOverlay {
+    display: flex !important;
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    z-index: 99999 !important;
+    background: #0f172a !important;
+    overflow-y: auto !important;
+    padding: 24px 16px !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+  }
+  body:not(.setup-mode) #setupOverlay { display: none !important; }
+</style>
 </head>
-<body>
+<body class="app-booting">
+<div id="setupOverlay">
+  <form id="setupForm" class="login-card" style="max-width:480px; width:100%; text-align:left; margin:auto;" onsubmit="return window.handleSetupSave(event)">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+      <h1 style="margin:0; font-size:1.3rem;">⚙️ Einrichtung – Actual Cashflow Forecast</h1>
+      <button type="button" id="btnCloseSetup" class="small-btn hidden" onclick="window.closeSetupModal()" title="Schließen">✕</button>
+    </div>
+    <p style="margin-top:4px; margin-bottom:14px; font-size:0.85rem; color:var(--muted);">
+      Verbinde dein Dashboard einmalig mit deinem Actual Budget Server. Die Daten werden persistent in <code>data/config.json</code> gespeichert.
+    </p>
+
+    <div style="font-size:0.78rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--accent); margin-bottom:8px;">
+      1. Actual Budget Server
+    </div>
+    <label style="display:block; font-size:0.82rem; margin-bottom:4px;">Actual Server-URL *</label>
+    <input type="url" id="setupActualUrl" placeholder="https://budget.deinedomain.de oder http://192.168.1.39:5006" style="width:100%; margin-bottom:10px;" />
+
+    <label style="display:block; font-size:0.82rem; margin-bottom:4px;">Actual Server-Passwort *</label>
+    <input type="password" id="setupActualPassword" placeholder="Passwort deines Actual Servers" style="width:100%; margin-bottom:10px;" />
+
+    <div style="display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+      <button type="button" id="btnTestActualConn" class="small-btn" onclick="window.runSetupTest(event)" style="padding:7px 12px; border-color:var(--accent); color:var(--accent);">
+        🔌 Verbindung testen &amp; Budgets laden
+      </button>
+      <span id="setupTestStatus" style="font-size:0.82rem; color:var(--muted);"></span>
+    </div>
+
+    <label style="display:block; font-size:0.82rem; margin-bottom:4px;">Budget auswählen oder Sync-ID eingeben *</label>
+    <select id="setupBudgetSelect" class="hidden" style="width:100%; margin-bottom:8px;"></select>
+    <input type="text" id="setupSyncId" placeholder="z. B. 56e60480-c3c5-4ff7-92fe-773e251c6f65" style="width:100%; margin-bottom:10px;" />
+
+    <label style="display:block; font-size:0.82rem; margin-bottom:4px;">Ende-zu-Ende-Verschlüsselungspasswort (optional)</label>
+    <input type="password" id="setupEncryptionPassword" placeholder="Nur falls in Actual aktiviert" style="width:100%; margin-bottom:14px;" />
+
+    <div style="font-size:0.78rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--accent); margin-bottom:8px; border-top:1px solid rgba(51,65,85,0.6); padding-top:12px;">
+      2. Dashboard-Zugang &amp; Standards
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+      <div>
+        <label style="display:block; font-size:0.82rem; margin-bottom:4px;">Benutzername</label>
+        <input type="text" id="setupDashUser" value="admin" style="width:100%;" />
+      </div>
+      <div>
+        <label style="display:block; font-size:0.82rem; margin-bottom:4px;">Dashboard-Passwort</label>
+        <input type="password" id="setupDashPassword" placeholder="Leer = kein Login" style="width:100%;" />
+      </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+      <div>
+        <label style="display:block; font-size:0.82rem; margin-bottom:4px;">Sprache</label>
+        <select id="setupLang" style="width:100%;">
+          <option value="de">Deutsch (DE)</option>
+          <option value="en">English (EN)</option>
+        </select>
+      </div>
+      <div>
+        <label style="display:block; font-size:0.82rem; margin-bottom:4px;">Währung</label>
+        <select id="setupCurrency" style="width:100%;">
+          <option value="EUR">EUR (€)</option>
+          <option value="USD">USD ($)</option>
+          <option value="CHF">CHF</option>
+          <option value="GBP">GBP (£)</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="setupError" style="display:none; font-size:0.83rem; margin-bottom:10px; padding:8px 10px; border-radius:6px; background:rgba(239,68,68,0.15); border:1px solid #ef4444; color:#fca5a5;"></div>
+    <button type="button" class="primary" id="btnSaveSetup" onclick="window.handleSetupSave(event)" style="width:100%; padding:10px; font-weight:600; cursor:pointer;">
+      💾 Speichern &amp; Dashboard starten
+    </button>
+  </form>
+</div>
+
 
 <div id="loginOverlay" class="login-wrap hidden">
   <form id="loginForm" class="login-card">
@@ -556,6 +647,7 @@
       </select>
       <input type="date" id="wealthTargetDate" class="hidden" />
       <button type="button" class="primary" id="refreshBtn" data-i18n="btnRefresh">Refresh</button>
+        <button type="button" id="btnOpenSetup" class="small-btn" onclick="window.showSetupOverlay(true)" title="Server-Einrichtung">⚙️</button>
       <button type="button" id="logoutBtn" class="hidden" data-i18n="btnLogout">Logout</button>
     </div>
   </header>
@@ -955,6 +1047,182 @@
 </div>
 
 <script>
+
+  
+  if (new URLSearchParams(window.location.search).get("demo") === "1") {
+    const origFetch = window.fetch.bind(window);
+    window.fetch = async function(input, init) {
+      const url = typeof input === "string" ? input : (input?.url || "");
+      if (url.startsWith("/api/auth-status")) {
+        return new Response(JSON.stringify({ setupRequired: false, authRequired: false, authenticated: true }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      if (url.startsWith("/api/forecast") || url.startsWith("/api/history")) {
+        return new Response(JSON.stringify({ error: "Demo mode active" }), {
+          status: 503,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+      return origFetch(input, init);
+    };
+  }
+
+  window._setupAlreadyConfigured = false;
+
+  window.closeSetupModal = function() {
+    document.body.classList.remove("app-booting", "setup-mode");
+  };
+
+  window.showSetupOverlay = async function(allowClose) {
+    document.body.classList.remove("app-booting");
+    document.body.classList.add("setup-mode");
+    const closeBtn = document.getElementById("btnCloseSetup");
+    if (closeBtn) closeBtn.classList.toggle("hidden", !allowClose);
+
+    try {
+      const r = await fetch("/api/setup/status", { cache: "no-store" });
+      if (r.ok) {
+        const st = await r.json();
+        window._setupAlreadyConfigured = Boolean(st.configured);
+        if (st.config) {
+          const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined) el.value = v; };
+          setVal("setupActualUrl", st.config.ACTUAL_URL || "");
+          setVal("setupSyncId", st.config.ACTUAL_SYNC_ID || "");
+          setVal("setupDashUser", st.config.DASHBOARD_USER || "admin");
+          setVal("setupLang", st.config.DEFAULT_LANG || "de");
+          setVal("setupCurrency", st.config.DEFAULT_CURRENCY || "EUR");
+          const ap = document.getElementById("setupActualPassword");
+          if (ap) ap.placeholder = "Unverändert lassen oder neu eingeben";
+          const dp = document.getElementById("setupDashPassword");
+          if (dp) dp.placeholder = st.config.hasDashboardPassword ? "Unverändert lassen oder neu eingeben" : "Leer = kein Login";
+        }
+      }
+    } catch (e) {
+      console.error("Setup-Status Fehler:", e);
+    }
+  };
+
+  window.runSetupTest = async function(ev) {
+    if (ev) ev.preventDefault();
+    const btn = document.getElementById("btnTestActualConn");
+    const statusEl = document.getElementById("setupTestStatus");
+    const errEl = document.getElementById("setupError");
+    const selEl = document.getElementById("setupBudgetSelect");
+    const urlVal = (document.getElementById("setupActualUrl")?.value || "").trim();
+    const passVal = document.getElementById("setupActualPassword")?.value || "";
+
+    if (errEl) { errEl.style.display = "none"; errEl.textContent = ""; }
+    if (!urlVal || (!passVal && !window._setupAlreadyConfigured)) {
+      if (errEl) { errEl.textContent = "Bitte Actual Server-URL und Passwort eingeben."; errEl.style.display = "block"; }
+      return;
+    }
+    if (statusEl) { statusEl.style.color = "#38bdf8"; statusEl.textContent = "Verbinde mit Actual..."; }
+    if (btn) btn.disabled = true;
+
+    try {
+      const res = await fetch("/api/setup/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ACTUAL_URL: urlVal, ACTUAL_PASSWORD: passVal })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+
+      const budgets = data.budgets || [];
+      if (statusEl) {
+        statusEl.style.color = "#34d399";
+        statusEl.textContent = "✓ Verbunden (" + budgets.length + " Budget" + (budgets.length === 1 ? "" : "s") + ")";
+      }
+      if (budgets.length && selEl) {
+        selEl.innerHTML = budgets.map(b =>
+          '<option value="' + b.syncId + '">' + b.name + ' (' + b.syncId.slice(0, 8) + '...)' + (b.encrypted ? ' 🔒' : '') + '</option>'
+        ).join("");
+        selEl.classList.remove("hidden");
+        const syncInp = document.getElementById("setupSyncId");
+        if (syncInp && !syncInp.value) syncInp.value = budgets[0].syncId;
+        selEl.onchange = () => { if (syncInp) syncInp.value = selEl.value; };
+      }
+    } catch (err) {
+      if (statusEl) statusEl.textContent = "";
+      if (errEl) { errEl.textContent = err.message || "Verbindung zu Actual fehlgeschlagen."; errEl.style.display = "block"; }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
+  window.handleSetupSave = async function(ev) {
+    if (ev) ev.preventDefault();
+    const errEl = document.getElementById("setupError");
+    const statusEl = document.getElementById("setupTestStatus");
+    const saveBtn = document.getElementById("btnSaveSetup");
+    if (errEl) { errEl.style.display = "none"; errEl.textContent = ""; }
+
+    const urlVal = (document.getElementById("setupActualUrl")?.value || "").trim();
+    const syncVal = (document.getElementById("setupSyncId")?.value || "").trim();
+    const actPass = document.getElementById("setupActualPassword")?.value || "";
+    const encPass = document.getElementById("setupEncryptionPassword")?.value || "";
+    const dashUser = (document.getElementById("setupDashUser")?.value || "").trim() || "admin";
+    const dashPass = document.getElementById("setupDashPassword")?.value || "";
+    const langVal = document.getElementById("setupLang")?.value || "de";
+    const currVal = document.getElementById("setupCurrency")?.value || "EUR";
+
+    if (!urlVal || !syncVal || (!actPass && !window._setupAlreadyConfigured)) {
+      if (errEl) { errEl.textContent = "Bitte Server-URL, Actual-Passwort und Budget (Sync-ID) ausfüllen."; errEl.style.display = "block"; }
+      return false;
+    }
+
+    const payload = {
+      ACTUAL_URL: urlVal,
+      ACTUAL_SYNC_ID: syncVal,
+      DASHBOARD_USER: dashUser,
+      DEFAULT_LANG: langVal,
+      DEFAULT_CURRENCY: currVal
+    };
+    if (actPass) payload.ACTUAL_PASSWORD = actPass;
+    if (encPass !== "") payload.ACTUAL_ENCRYPTION_PASSWORD = encPass;
+    if (dashPass !== "") payload.DASHBOARD_PASSWORD = dashPass;
+
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "⏳ Speichere Konfiguration..."; }
+
+    try {
+      const res = await fetch("/api/setup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+
+      if (statusEl) { statusEl.style.color = "#34d399"; statusEl.textContent = "✓ Gespeichert!"; }
+      if (saveBtn) saveBtn.textContent = "✓ Gespeichert – Starte Dashboard...";
+      window.location.replace("/?setup=" + Date.now());
+    } catch (err) {
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = "💾 Speichern & Dashboard starten"; }
+      if (errEl) { errEl.textContent = "Speicherfehler: " + (err.message || "Unbekannter Fehler"); errEl.style.display = "block"; }
+    }
+    return false;
+  };
+
+  window.__bootWithSetupGate = async function(startFn) {
+    try {
+      const r = await fetch("/api/auth-status", { cache: "no-store" });
+      if (r.ok) {
+        const st = await r.json();
+        if (st.setupRequired) {
+          await window.showSetupOverlay(false);
+          return;
+        }
+      }
+    } catch (e) {
+      console.error("Auth-Status Fehler:", e);
+    }
+    window.closeSetupModal();
+    startFn();
+  };
+
+
   const I18N = {
     en: {
       h1: "End of current month", h2: "+ 2 Months", h3: "+ 3 Months", h6: "+ 6 Months", hCustom: "Target date...",
@@ -2712,7 +2980,7 @@
 
   // Fail-Safe Start
   try { bindUIEvents(); } catch (e) { console.error("bindUIEvents:", e); }
-  initApp().catch(e => { console.error("initApp:", e); document.getElementById("appContainer").classList.remove("hidden"); });
+  window.__bootWithSetupGate(() => initApp().catch(e => { console.error("initApp:", e); document.getElementById("appContainer").classList.remove("hidden"); }));
 
   // === 12-MONATS-BUDGET-MATRIX & STAGED EDITING ===
   const matrixState = { data: null, staged: {}, editingKey: null };

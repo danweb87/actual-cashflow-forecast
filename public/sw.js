@@ -1,4 +1,4 @@
-const CACHE_NAME = 'actual-forecast-oss-v120';
+const CACHE_NAME = 'actual-forecast-oss-v135';
 const ASSETS = ['/', '/index.html', '/manifest.json'];
 
 self.addEventListener('install', (e) => {
