@@ -156,66 +156,145 @@ function toLocalISO(date) {
   return `${y}-${m}-${d}`;
 }
 
-function expandScheduleDates(schedule, todayStr, horizonEndStr) {
-  const dates = [];
-  if (schedule.completed) return dates;
-
-  const rawDateField = schedule.date !== undefined ? schedule.date : schedule._date;
-  const config = typeof rawDateField === 'object' && rawDateField !== null ? rawDateField : null;
-  const rawStart = schedule.next_date || config?.start || (typeof rawDateField === 'string' ? rawDateField : null);
-  if (!rawStart) return dates;
-
-  const baseDate = new Date(rawStart + 'T12:00:00');
-  if (Number.isNaN(baseDate.getTime())) return dates;
-
-  const freq = config?.frequency || 'monthly';
-  const interval = Math.max(1, Number(config?.interval) || 1);
-  const endDateStr = config?.endMode === 'on_date' && config?.endDate ? config.endDate : null;
-  const maxOccurrences = config?.endMode === 'after_n_occurrences' && config?.endOccurrences
-    ? Number(config.endOccurrences)
-    : 600;
-  const solveMode = config?.weekendSolveMode || 'none';
-
-  const applyWeekendSolve = (dt) => {
-    const res = new Date(dt);
-    const day = res.getDay();
-    if (solveMode === 'before') {
-      if (day === 6) res.setDate(res.getDate() - 1);
-      else if (day === 0) res.setDate(res.getDate() - 2);
-    } else if (solveMode === 'after') {
-      if (day === 6) res.setDate(res.getDate() + 2);
-      else if (day === 0) res.setDate(res.getDate() + 1);
-    }
-    return res;
+function expandScheduleDates(schedule, startStr, endStr) {
+  if (!schedule || schedule.completed) return [];
+  const fmt = (dt) =>
+    `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+  const normIso = (val) => {
+    if (!val) return "";
+    const s = String(val).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    if (/^\d{8}$/.test(s)) return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`;
+    return "";
   };
 
-  if (!config) {
-    dates.push(rawStart < todayStr ? todayStr : rawStart);
-    return dates;
+  // Wiederholungsregel zuverlässig aus date, _date oder _conditions ermitteln (Objekt bevorzugen)
+  const condDate = Array.isArray(schedule._conditions)
+    ? schedule._conditions.find(c => c && c.field === "date")?.value
+    : null;
+  const rawRuleCandidates = [schedule.date, schedule._date, condDate].filter(Boolean);
+  let rule = rawRuleCandidates.find(r => typeof r === "object") || rawRuleCandidates[0] || null;
+  if (typeof rule === "string" && rule.trim().startsWith("{")) {
+    try { rule = JSON.parse(rule); } catch (_) {}
   }
 
-  for (let step = 0; step < maxOccurrences; step++) {
-    const d = new Date(baseDate);
-    if (step > 0) {
-      if (freq === 'monthly') d.setMonth(d.getMonth() + step * interval);
-      else if (freq === 'yearly') d.setFullYear(d.getFullYear() + step * interval);
-      else if (freq === 'weekly') d.setDate(d.getDate() + step * 7 * interval);
-      else if (freq === 'daily') d.setDate(d.getDate() + step * interval);
-      else break;
+  if (!rule) {
+    const nd = normIso(schedule.next_date);
+    return nd && nd >= startStr && nd <= endStr ? [nd] : [];
+  }
+  if (typeof rule === "string" || typeof rule === "number") {
+    const dStr = normIso(rule);
+    return dStr && dStr >= startStr && dStr <= endStr ? [dStr] : [];
+  }
+
+  const freq = String(rule.frequency || "monthly").toLowerCase();
+  const interval = Math.max(1, Number(rule.interval) || 1);
+  const anchorStr = normIso(rule.start || schedule.next_date);
+  if (!anchorStr) return [];
+
+  const [ay, am, ad] = anchorStr.split("-").map(Number);
+  const [sy, sm] = startStr.split("-").map(Number);
+  const skipWeekend = Boolean(rule.skipWeekend);
+  const solveMode = String(rule.weekendSolveMode || "before").toLowerCase();
+  const ruleEndDate = (rule.endMode === "on_date" && rule.endDate) ? normIso(rule.endDate) : null;
+  const effectiveEnd = (ruleEndDate && ruleEndDate < endStr) ? ruleEndDate : endStr;
+  const maxOcc = (rule.endMode === "after_n_occurrences" && Number(rule.endOccurrences) > 0)
+    ? Number(rule.endOccurrences)
+    : Infinity;
+
+  const patterns = Array.isArray(rule.patterns) ? rule.patterns : [];
+  const weekdayMap = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+
+  const resolveWeekend = (y, m0, day, keepInMonth) => {
+    const maxDay = new Date(y, m0 + 1, 0).getDate();
+    const clampedDay = Math.min(Math.max(1, day), maxDay);
+    const dt = new Date(y, m0, clampedDay, 12, 0, 0);
+    if (skipWeekend) {
+      const dow = dt.getDay();
+      if (dow === 0 || dow === 6) {
+        if (solveMode === "after") {
+          const fwd = new Date(dt.getTime());
+          fwd.setDate(fwd.getDate() + (dow === 6 ? 2 : 1));
+          if (keepInMonth && fwd.getMonth() !== m0) {
+            dt.setDate(dt.getDate() - (dow === 0 ? 2 : 1));
+            return dt;
+          }
+          return fwd;
+        }
+        dt.setDate(dt.getDate() - (dow === 0 ? 2 : 1));
+      }
     }
+    return dt;
+  };
 
-    const solved = applyWeekendSolve(d);
-    const iso = toLocalISO(solved);
-    if (endDateStr && iso > endDateStr) break;
-    if (iso > horizonEndStr) break;
+  const resolveMonthlyPatterns = (tYear, tMonth) => {
+    const maxDay = new Date(tYear, tMonth + 1, 0).getDate();
+    if (!patterns.length) return [resolveWeekend(tYear, tMonth, Math.min(ad, maxDay), true)];
+    const out = [];
+    for (const p of patterns) {
+      if (!p || typeof p.value !== "number") continue;
+      if (p.type === "day") {
+        const td = p.value < 0 ? Math.max(1, maxDay + 1 + p.value) : Math.min(p.value, maxDay);
+        out.push(resolveWeekend(tYear, tMonth, td, true));
+      } else if (p.type && weekdayMap[String(p.type).toUpperCase()] !== undefined) {
+        const targetDow = weekdayMap[String(p.type).toUpperCase()];
+        const matchingDays = [];
+        for (let d = 1; d <= maxDay; d++) {
+          if (new Date(tYear, tMonth, d, 12, 0, 0).getDay() === targetDow) matchingDays.push(d);
+        }
+        if (matchingDays.length) {
+          const idx = p.value < 0 ? matchingDays.length + p.value : p.value - 1;
+          const chosen = matchingDays[Math.min(Math.max(0, idx), matchingDays.length - 1)];
+          out.push(new Date(tYear, tMonth, chosen, 12, 0, 0));
+        }
+      }
+    }
+    return out.length ? out : [resolveWeekend(tYear, tMonth, Math.min(ad, maxDay), true)];
+  };
 
-    if (iso >= todayStr) {
-      dates.push(iso);
-    } else if (step === 0) {
-      dates.push(todayStr);
+  let step = 0;
+  if (maxOcc === Infinity) {
+    const anchorMs = new Date(ay, am - 1, ad, 12, 0, 0).getTime();
+    const startMs = new Date(startStr + "T12:00:00").getTime();
+    if (startMs > anchorMs) {
+      if (freq === "daily") step = Math.max(0, Math.floor((startMs - anchorMs) / (86400000 * interval)) - 2);
+      else if (freq === "weekly") step = Math.max(0, Math.floor((startMs - anchorMs) / (7 * 86400000 * interval)) - 2);
+      else if (freq === "monthly") step = Math.max(0, Math.floor(((sy - ay) * 12 + (sm - am)) / interval) - 2);
+      else if (freq === "yearly") step = Math.max(0, Math.floor((sy - ay) / interval) - 1);
     }
   }
-  return [...new Set(dates)];
+
+  const results = new Set();
+  let occCount = 0;
+  for (let iter = 0; iter < 5000; iter++, step++) {
+    let candidates = [];
+    if (freq === "monthly") {
+      const totalMonths = ay * 12 + (am - 1) + step * interval;
+      const tYear = Math.floor(totalMonths / 12);
+      const tMonth = totalMonths % 12;
+      candidates = resolveMonthlyPatterns(tYear, tMonth);
+    } else if (freq === "yearly") {
+      candidates = [resolveWeekend(ay + step * interval, am - 1, ad, true)];
+    } else if (freq === "weekly" || freq === "daily") {
+      const offsetDays = step * interval * (freq === "weekly" ? 7 : 1);
+      const base = new Date(ay, am - 1, ad + offsetDays, 12, 0, 0);
+      candidates = [resolveWeekend(base.getFullYear(), base.getMonth(), base.getDate(), false)];
+    } else {
+      break;
+    }
+
+    let allPastEnd = true;
+    for (const dt of candidates) {
+      occCount++;
+      if (occCount > maxOcc) return Array.from(results).sort();
+      const iso = fmt(dt);
+      if (iso <= effectiveEnd) allPastEnd = false;
+      if (iso >= startStr && iso <= effectiveEnd) results.add(iso);
+    }
+    if (allPastEnd) break;
+  }
+
+  return Array.from(results).sort();
 }
 
 app.get('/api/health', (_req, res) => {
@@ -532,14 +611,20 @@ async function fetchLiveForecastData(requestedUntilStr) {
       const bGroup = budgetGroupMap[grpId];
       const bCat = bGroup?.categories?.find(c => (c.id || c.category) === cat.id);
       const remaining = bCat ? (bCat.balance || 0) / 100 : 0;
-      const budgeted = bCat ? (bCat.budgeted || 0) / 100 : 0;
+
+
+            const budgeted = bCat ? Number(((bCat.budgeted || 0) / 100).toFixed(2)) : 0;
+      const rawSpent = bCat ? (bCat.spent || 0) / 100 : 0;
+      const spentActual = Number(Math.abs(Math.min(0, rawSpent)).toFixed(2));
+      const simRemaining = Number(Math.max(0, budgeted - spentActual).toFixed(2));
 
       budgetCategories.push({
         id: cat.id,
         name: cat.name,
         groupName: grp.name,
         budgeted,
-        remaining: Math.max(0, Number(remaining.toFixed(2)))
+        spentActual,
+        remaining: simRemaining
       });
     }
 
@@ -774,7 +859,7 @@ app.get('/api/history', async (req, res) => {
 });
 
 
-async function fetchBudgetMatrixData(startMonthStr, monthCount = 12) {
+async function fetchBudgetMatrixData(startMonthStr, monthCount = 12, historyMonths = 0) {
   if (!ACTUAL_URL || !ACTUAL_PASSWORD || !ACTUAL_SYNC_ID) {
     throw new Error("Missing ACTUAL_URL, ACTUAL_PASSWORD, or ACTUAL_SYNC_ID.");
   }
@@ -801,8 +886,9 @@ async function fetchBudgetMatrixData(startMonthStr, monthCount = 12) {
       ? startMonthStr.split("-").map(Number)
       : currentMonthStr.split("-").map(Number);
 
+    const histOffset = Math.max(0, Math.min(24, Number(historyMonths) || 0));
     const months = [];
-    for (let i = 0; i < monthCount; i++) {
+    for (let i = -histOffset; i < monthCount; i++) {
       const d = new Date(sy, (sm - 1) + i, 1);
       months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
     }
@@ -815,23 +901,37 @@ async function fetchBudgetMatrixData(startMonthStr, monthCount = 12) {
     const schedules = await api.getSchedules();
     const scheduledByCatMonth = {};
     const scheduleDetailsByCatMonth = {};
+    const scheduledIncomeByMonth = {};
+    const scheduledIncomeDetails = {};
 
     for (const s of schedules) {
-      const occDates = expandScheduleDates(s, todayStr > firstMonthStart ? todayStr : firstMonthStart, lastMonthEnd);
+      if (s.completed) continue;
+      const occDates = expandScheduleDates(s, firstMonthStart, lastMonthEnd);
       if (!occDates.length) continue;
       const rawAmtField = s.amount !== undefined ? s.amount : s._amount;
       const rawAmount = typeof rawAmtField === "object" && rawAmtField !== null ? rawAmtField.num1 : rawAmtField;
       const amount = (rawAmount || 0) / 100;
+      if (Math.abs(amount) < 0.005) continue;
+
       const catId = s.category || s._category || null;
-      const title = s.name || "Terminplan";
-      if (!catId) continue;
+      const payeeId = s.payee || s._payee || null;
+      const payeeObj = (typeof payeeMap !== "undefined" && payeeId && payeeMap[payeeId]) ? payeeMap[payeeId] : {};
+      const isInternalTransfer = Boolean(payeeObj.transfer_acct);
+      const title = s.name || payeeObj.name || "Terminplan";
 
       for (const occDate of occDates) {
         const ym = occDate.slice(0, 7);
-        const key = `${catId}_${ym}`;
-        scheduledByCatMonth[key] = (scheduledByCatMonth[key] || 0) + amount;
-        if (!scheduleDetailsByCatMonth[key]) scheduleDetailsByCatMonth[key] = [];
-        scheduleDetailsByCatMonth[key].push({ date: occDate, name: title, amount });
+        if (amount > 0 && !isInternalTransfer) {
+          scheduledIncomeByMonth[ym] = Number(((scheduledIncomeByMonth[ym] || 0) + amount).toFixed(2));
+          if (!scheduledIncomeDetails[ym]) scheduledIncomeDetails[ym] = [];
+          scheduledIncomeDetails[ym].push({ date: occDate, name: title, amount });
+        }
+        if (catId) {
+          const key = `${catId}_${ym}`;
+          scheduledByCatMonth[key] = Number(((scheduledByCatMonth[key] || 0) + amount).toFixed(2));
+          if (!scheduleDetailsByCatMonth[key]) scheduleDetailsByCatMonth[key] = [];
+          scheduleDetailsByCatMonth[key].push({ date: occDate, name: title, amount });
+        }
       }
     }
 
@@ -873,27 +973,40 @@ async function fetchBudgetMatrixData(startMonthStr, monthCount = 12) {
             });
           }
           const cEntry = gEntry.categories.get(cat.id);
-          const budgeted = (cat.budgeted || 0) / 100;
-          const spent = (cat.spent || 0) / 100; // in Actual meist negativ für Ausgaben
+          const bGrp = bm?.categoryGroups?.find(g => g.id === grp.id) || bm?.categoryGroups?.find(g => g.name === grp.name);
+        const bCat = bGrp?.categories?.find(c => c.id === cat.id) || bGrp?.categories?.find(c => c.name === cat.name) || cat;
+        const budgeted = (bCat.budgeted ?? cat.budgeted ?? 0) / 100;
+          const rawSpentCents = bCat ? (bCat.spent || 0) : 0;
+          const rawReceivedCents = bCat ? (bCat.received || 0) : 0;
+          const computedSpent = grp.is_income
+            ? (Math.abs(rawReceivedCents) > 0 ? Math.abs(rawReceivedCents) / 100 : Math.abs(rawSpentCents) / 100)
+            : (rawSpentCents / 100);
+          const spent = computedSpent;
           const balance = (cat.balance || 0) / 100;
           const key = `${cat.id}_${ym}`;
           const scheduled = Number((scheduledByCatMonth[key] || 0).toFixed(2));
           const schedulesList = scheduleDetailsByCatMonth[key] || [];
+
+          const isPastOrCurMonth = ym <= currentMonthStr;
+          const actualIncome = grp.is_income
+            ? (isPastOrCurMonth ? Math.abs(spent) : (Math.abs(spent) + Math.abs(scheduled)))
+            : 0;
 
           cEntry.cells[ym] = {
             budgeted,
             spent,
             scheduled,
             balance,
+            actualIncome: Number(actualIncome.toFixed(2)),
             schedules: schedulesList
           };
 
           if (grp.is_income) {
-            monthTotals[ym].incomeBudgeted += budgeted;
-            monthTotals[ym].incomeActual += spent + scheduled;
+            (monthTotals[ym] = monthTotals[ym] || { budgeted: 0, spent: 0, incomeBudgeted: 0, incomeActual: 0 }), monthTotals[ym].incomeBudgeted += budgeted;
+            (monthTotals[ym] = monthTotals[ym] || { budgeted: 0, spent: 0, incomeBudgeted: 0, incomeActual: 0 }), monthTotals[ym].incomeActual += spent + scheduled;
           } else {
-            monthTotals[ym].budgeted += budgeted;
-            monthTotals[ym].spent += spent;
+            (monthTotals[ym] = monthTotals[ym] || { budgeted: 0, spent: 0, incomeBudgeted: 0, incomeActual: 0 }), monthTotals[ym].budgeted += budgeted;
+            (monthTotals[ym] = monthTotals[ym] || { budgeted: 0, spent: 0, incomeBudgeted: 0, incomeActual: 0 }), monthTotals[ym].spent += spent;
             monthTotals[ym].scheduled += scheduled;
           }
         }
@@ -912,7 +1025,9 @@ async function fetchBudgetMatrixData(startMonthStr, monthCount = 12) {
       currentMonth: currentMonthStr,
       months,
       groups,
-      monthTotals
+      monthTotals,
+      scheduledIncomeByMonth,
+      scheduledIncomeDetails
     };
   } finally {
     await api.shutdown();
@@ -926,7 +1041,8 @@ app.get("/api/budget-matrix", async (req, res) => {
   try {
     const start = String(req.query.start || "");
     const count = Math.min(24, Math.max(3, Number(req.query.months) || 12));
-    const data = await fetchBudgetMatrixData(start, count);
+    const histCount = Math.min(24, Math.max(0, Number(req.query.history) || 0));
+    const data = await fetchBudgetMatrixData(start, count, histCount);
     res.json(data);
   } catch (err) {
     console.error("Budget-Matrix Fehler:", err);

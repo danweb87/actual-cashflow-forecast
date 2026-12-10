@@ -1,4 +1,4 @@
-# Actual Cashflow Forecast (v0.0.1)
+# Actual Cashflow Forecast (v0.0.2)
 
 > **👋 Hinweis zum Projekt / About this Project:**
 > Dies ist ein reines privates Hobby-Projekt, das einfach aus Spaß an der Freude entstanden ist. Ich bin nur ein Amateur und habe das Dashboard mit viel Unterstützung durch KI (AI-assisted) entwickelt.
@@ -22,6 +22,7 @@ A self-hosted, mobile-friendly **Cashflow Forecast, Variable Budget Simulator & 
 
 ## Key Features
 
+- **12M / 24M Budget Matrix:** Historical and projected category planning with account filter, month-end balance trajectory, current-month dashboard sync, and staged Actual commits.
 - **Web Setup Wizard (No `.env` Editing Required):** Configure your Actual Budget server URL, password, budget (Sync ID), optional E2E encryption password, and dashboard login directly in the browser on first launch.
 - **Multi-Month Cashflow Trajectory:** Combines live account balances and recurring scheduled transactions from Actual Budget with customizable daily variable spending burn rates.
 - **Configurable Variable Budget Sliders:** Pick any subset of your Actual Budget categories (pre-filled with your current month's remaining balance) and add custom variable categories.

@@ -4,3 +4,6 @@ data/
 cache/
 actual-cache/
 *.log
+
+*.bak*
+*.before_repair_*
