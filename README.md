@@ -16,7 +16,11 @@ A self-hosted, mobile-friendly **Cashflow Forecast, Variable Budget Simulator, L
 
 | Desktop Dashboard & Forecast | Mobile View & Setup Wizard |
 | :---: | :---: |
-| ![Desktop Dashboard](demo-desktop.png) | ![Mobile & Setup](demo-mobile.png) |
+| ![Desktop Dashboard](demo-desktop.png) | ![Mobile & Setup](demo-setup.png) |
+| :---: | :---: |
+| ![Desktop Dashboard](5.png) | ![Desktop Dashboard](2.png) |
+| :---: | :---: |
+| ![Desktop Dashboard](3.png) | ![Desktop Dashboard](4.png) |
 
 ---
 
